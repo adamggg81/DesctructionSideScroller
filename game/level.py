@@ -1,0 +1,314 @@
+"""Grid-based cave level: tile types, procedural generation, collision queries, drawing."""
+
+import math
+import random
+from dataclasses import dataclass
+
+import pygame
+
+from .settings import CAVE_BG, LEVEL_COLS, LEVEL_ROWS, LEVEL_SCREENS_H, LEVEL_SCREENS_W, TILE
+
+EMPTY, DIRT, STONE, METAL = 0, 1, 2, 3
+
+
+@dataclass(frozen=True)
+class TileType:
+    name: str
+    destructible: bool
+    color: tuple  # representative color, used for debris
+
+
+TILE_TYPES = {
+    DIRT: TileType("dirt", True, (134, 92, 58)),
+    STONE: TileType("stone", True, (118, 118, 126)),
+    METAL: TileType("metal", False, (150, 168, 190)),
+}
+
+# Generation shape, in tiles
+TUNNEL_HEIGHT = 4      # side tunnels: room for a 2-tall player to hop 1-tile steps
+STAIR_RISE = 2         # each staircase step is one full jump high
+STAIR_HEADROOM = 5     # open rows above each step: 2 (player) + 2 (jump) + 1 spare
+
+
+class Level:
+    def __init__(self, seed: int | None = None):
+        self.seed = seed if seed is not None else random.randrange(1_000_000)
+        self.cols = LEVEL_COLS
+        self.rows = LEVEL_ROWS
+        self.pixel_width = self.cols * TILE
+        self.pixel_height = self.rows * TILE
+        self.grid = [[DIRT] * self.cols for _ in range(self.rows)]
+        self.spawn = pygame.Vector2()
+        self._generate(random.Random(self.seed))
+        self._art = _make_tile_art()
+
+    # ------------------------------------------------------------------ access
+    def in_bounds(self, col: int, row: int) -> bool:
+        return 0 <= col < self.cols and 0 <= row < self.rows
+
+    def get(self, col: int, row: int) -> int:
+        """Tile id at a cell. Outside the level counts as metal (an unbreakable wall)."""
+        if not self.in_bounds(col, row):
+            return METAL
+        return self.grid[row][col]
+
+    def set(self, col: int, row: int, tile: int):
+        if self.in_bounds(col, row):
+            self.grid[row][col] = tile
+
+    def is_solid(self, col: int, row: int) -> bool:
+        return self.get(col, row) != EMPTY
+
+    def is_solid_at(self, x: float, y: float) -> bool:
+        return self.is_solid(int(x // TILE), int(y // TILE))
+
+    @staticmethod
+    def cell_rect(col: int, row: int) -> pygame.Rect:
+        return pygame.Rect(col * TILE, row * TILE, TILE, TILE)
+
+    def solid_rects(self, rect: pygame.Rect) -> list[pygame.Rect]:
+        """Rects of all solid cells overlapping `rect`."""
+        hits = []
+        for row in range(rect.top // TILE, (rect.bottom - 1) // TILE + 1):
+            for col in range(rect.left // TILE, (rect.right - 1) // TILE + 1):
+                if self.is_solid(col, row):
+                    hits.append(self.cell_rect(col, row))
+        return hits
+
+    # -------------------------------------------------------------- generation
+    def _generate(self, rng: random.Random):
+        cols, rows, g = self.cols, self.rows, self.grid
+
+        # 1. Solid rock: dirt with stone patches (more common deeper) and metal veins
+        for _ in range(cols * rows // 80):
+            y = rows * rng.random() ** 0.7
+            self._fill_blob(rng.uniform(0, cols), y, rng.uniform(1.5, 4.0), STONE)
+        for _ in range(cols * rows // 400):
+            self._fill_blob(rng.uniform(0, cols), rng.uniform(0, rows), rng.uniform(0.8, 2.0), METAL)
+
+        # 2. A lattice of cave rooms, roughly one per screen. Each node is (center col, floor row).
+        nx, ny = LEVEL_SCREENS_W, LEVEL_SCREENS_H
+        cell_w, cell_h = cols / nx, rows / ny
+        nodes = {}
+        for i in range(nx):
+            for j in range(ny):
+                x = int((i + 0.5) * cell_w + rng.uniform(-0.2, 0.2) * cell_w)
+                floor = int((j + 0.5) * cell_h + rng.uniform(-2, 3))
+                nodes[(i, j)] = (x, floor)
+
+        self.rooms = list(nodes.values())
+
+        # 3. Random maze over the lattice so every room is reachable, plus a few loops
+        edges = set()
+        visited, stack = {(0, 0)}, [(0, 0)]
+        while stack:
+            i, j = stack[-1]
+            options = [n for n in ((i + 1, j), (i - 1, j), (i, j + 1), (i, j - 1))
+                       if n in nodes and n not in visited]
+            if not options:
+                stack.pop()
+                continue
+            nxt = rng.choice(options)
+            edges.add(frozenset(((i, j), nxt)))
+            visited.add(nxt)
+            stack.append(nxt)
+        for (i, j) in nodes:
+            for n in ((i + 1, j), (i, j + 1)):
+                if n in nodes and rng.random() < 0.2:
+                    edges.add(frozenset(((i, j), n)))
+
+        # 4. Carve in an order that keeps every passage walkable where they overlap:
+        #    side caves, rooms, tunnels, then restore tunnel floors, then staircases last.
+        for _ in range(cols * rows // 1500):
+            x, y = rng.uniform(4, cols - 4), rng.uniform(4, rows - 4)
+            angle = rng.uniform(0, math.tau)
+            for _ in range(rng.randint(10, 30)):
+                angle += rng.uniform(-0.5, 0.5)
+                x += math.cos(angle)
+                y += math.sin(angle) * 0.5
+                self._fill_blob(x, y, rng.choice((1.0, 1.4)), EMPTY)
+
+        for x, floor in nodes.values():
+            self._carve_room(rng, x, floor)
+
+        floors, stairs = [], []
+        self.links = []  # (room a, room b, "tunnel" or "stairs"), handy for tests and later features
+        for edge in sorted(edges, key=sorted):
+            a, b = sorted(edge)  # left-then-right, or top-then-bottom
+            if a[1] == b[1]:
+                floors += self._carve_tunnel(rng, nodes[a], nodes[b])
+                self.links.append((nodes[a], nodes[b], "tunnel"))
+            else:
+                steps, (x_from, x_to, floor) = self._plan_stairs(rng, nodes[a], nodes[b])
+                floors += self._flat_tunnel(x_from, x_to, floor)
+                stairs.append(steps)
+                self.links.append((nodes[a], nodes[b], "stairs"))
+
+        for col, row in floors:  # side caves or other carving may have dug holes in them
+            g[row][col] = g[row][col] or DIRT
+
+        for steps in stairs:
+            for col, floor in steps:
+                for row in range(floor - STAIR_HEADROOM, floor):
+                    self._carve(col, row)
+        for steps in stairs:  # placed last so nothing erases a step
+            for col, floor in steps:
+                g[floor][col] = g[floor][col] or DIRT
+
+        # 5. Unbreakable border all around
+        for row in range(rows):
+            g[row][0] = g[row][cols - 1] = METAL
+        for col in range(cols):
+            g[0][col] = g[rows - 1][col] = METAL
+
+        # Player starts on the floor of the top-left room
+        x, floor = nodes[(0, 0)]
+        spawn_col = x
+        for col in sorted(range(x - 4, x + 5), key=lambda c: abs(c - x)):
+            if self.is_solid(col, floor) and not self.is_solid(col, floor - 1) and not self.is_solid(col, floor - 2):
+                spawn_col = col
+                break
+        g[floor][spawn_col] = DIRT
+        g[floor - 1][spawn_col] = g[floor - 2][spawn_col] = EMPTY
+        self.spawn = pygame.Vector2(spawn_col * TILE, (floor - 2) * TILE)
+
+    def _carve(self, col: int, row: int):
+        if 1 <= col < self.cols - 1 and 1 <= row < self.rows - 1:
+            self.grid[row][col] = EMPTY
+
+    def _carve_room(self, rng, x: int, floor: int):
+        width, height = rng.randint(9, 13), rng.randint(4, 6)
+        left = x - width // 2
+        for col in range(left, left + width):
+            extra = rng.choice((0, 0, 1))  # slightly uneven ceiling
+            for row in range(floor - height - extra, floor):
+                self._carve(col, row)
+
+    def _carve_tunnel(self, rng, a, b) -> list[tuple[int, int]]:
+        """Winding horizontal tunnel; the floor changes by at most 1 tile per column.
+
+        Returns the floor cells so they can be restored if something else digs them out.
+        """
+        (x0, floor), (x1, target) = a, b
+        floors = []
+        for x in range(x0, x1 + 1):
+            remaining = x1 - x
+            diff = target - floor
+            if diff and (abs(diff) >= remaining or rng.random() < 0.3):
+                floor += 1 if diff > 0 else -1
+            elif remaining > 4 and rng.random() < 0.08:
+                floor += rng.choice((-1, 1))
+            floor = max(TUNNEL_HEIGHT + 1, min(self.rows - 2, floor))
+            for row in range(floor - TUNNEL_HEIGHT, floor):
+                self._carve(x, row)
+            floors.append((x, floor))
+        return floors
+
+    def _flat_tunnel(self, x_from: int, x_to: int, floor: int) -> list[tuple[int, int]]:
+        floors = []
+        for x in range(min(x_from, x_to), max(x_from, x_to) + 1):
+            for row in range(floor - TUNNEL_HEIGHT, floor):
+                self._carve(x, row)
+            floors.append((x, floor))
+        return floors
+
+    def _plan_stairs(self, rng, a, b):
+        """Steep staircase from room a (above) down to room b: 1 column across, 2 rows down per step.
+
+        The foot of the stairs lands exactly on room b's floor, so no passage ever runs back
+        underneath the steps. A flat landing at the top joins room a to the first step.
+        Returns the step cells (col, floor row) and the landing tunnel (x_from, x_to, floor).
+        """
+        (x0, top_floor), (x1, bottom_floor) = a, b
+        steps = math.ceil((bottom_floor - top_floor) / STAIR_RISE)
+        options = []
+        for direction in (1, -1):
+            start = x1 - direction * steps  # landing column just above the first step
+            if 3 <= start <= self.cols - 4:
+                options.append((abs(start - x0) + rng.random() * 4, direction, start))
+        _, direction, start = min(options)
+        floor = top_floor
+        col = start
+        cells = []
+        for _ in range(steps):
+            col += direction
+            floor = min(floor + STAIR_RISE, bottom_floor)
+            cells.append((col, floor))
+        return cells, (x0, start, top_floor)
+
+    def _fill_blob(self, cx, cy, radius, tile):
+        r = math.ceil(radius)
+        for row in range(int(cy) - r, int(cy) + r + 1):
+            for col in range(int(cx) - r, int(cx) + r + 1):
+                if not (1 <= col < self.cols - 1 and 1 <= row < self.rows - 1):
+                    continue
+                if (col + 0.5 - cx) ** 2 + (row + 0.5 - cy) ** 2 <= radius * radius:
+                    self.grid[row][col] = tile
+
+    # ----------------------------------------------------------------- drawing
+    def draw(self, surface: pygame.Surface, offset: pygame.Vector2, show_grid=False):
+        ox, oy = int(offset.x), int(offset.y)
+        c0 = max(0, ox // TILE)
+        c1 = min(self.cols - 1, (ox + surface.get_width()) // TILE)
+        r0 = max(0, oy // TILE)
+        r1 = min(self.rows - 1, (oy + surface.get_height()) // TILE)
+        art = self._art
+        for row in range(r0, r1 + 1):
+            line = self.grid[row]
+            y = row * TILE - oy
+            for col in range(c0, c1 + 1):
+                x = col * TILE - ox
+                surface.blit(art[line[col]], (x, y))
+
+        if show_grid:
+            color = (255, 255, 255, 40)
+            grid = pygame.Surface(surface.get_size(), pygame.SRCALPHA)
+            for col in range(c0, c1 + 2):
+                pygame.draw.line(grid, color, (col * TILE - ox, 0), (col * TILE - ox, surface.get_height()))
+            for row in range(r0, r1 + 2):
+                pygame.draw.line(grid, color, (0, row * TILE - oy), (surface.get_width(), row * TILE - oy))
+            surface.blit(grid, (0, 0))
+
+
+def _make_tile_art() -> dict:
+    """Pre-render one surface per tile id (EMPTY gets the cave backdrop)."""
+    rng = random.Random(7)
+    art = {}
+
+    bg = pygame.Surface((TILE, TILE))
+    bg.fill(CAVE_BG)
+    for _ in range(6):
+        shade = rng.choice(((34, 24, 20), (52, 38, 30)))
+        bg.fill(shade, (rng.randrange(TILE - 4), rng.randrange(TILE - 4), 4, 3))
+    art[EMPTY] = bg
+
+    dirt = pygame.Surface((TILE, TILE))
+    dirt.fill(TILE_TYPES[DIRT].color)
+    for _ in range(14):
+        shade = rng.choice(((110, 74, 46), (156, 112, 74)))
+        dirt.fill(shade, (rng.randrange(TILE - 3), rng.randrange(TILE - 3), 3, 3))
+    pygame.draw.rect(dirt, (100, 68, 42), dirt.get_rect(), 1)
+    art[DIRT] = dirt
+
+    stone = pygame.Surface((TILE, TILE))
+    stone.fill(TILE_TYPES[STONE].color)
+    for _ in range(4):
+        stone.fill((136, 136, 146), (rng.randrange(TILE - 8), rng.randrange(TILE - 6), 8, 5))
+    pygame.draw.line(stone, (88, 88, 96), (4, 22), (14, 16), 2)
+    pygame.draw.line(stone, (88, 88, 96), (18, 6), (26, 12), 2)
+    pygame.draw.rect(stone, (90, 90, 98), stone.get_rect(), 1)
+    art[STONE] = stone
+
+    # Metal: bevelled steel plate with rivets, so it's obviously unbreakable
+    metal = pygame.Surface((TILE, TILE))
+    metal.fill((122, 138, 158))
+    pygame.draw.line(metal, (196, 210, 228), (0, 0), (TILE - 1, 0), 2)
+    pygame.draw.line(metal, (196, 210, 228), (0, 0), (0, TILE - 1), 2)
+    pygame.draw.line(metal, (66, 76, 92), (0, TILE - 1), (TILE - 1, TILE - 1), 2)
+    pygame.draw.line(metal, (66, 76, 92), (TILE - 1, 0), (TILE - 1, TILE - 1), 2)
+    pygame.draw.line(metal, (150, 166, 186), (8, TILE - 8), (TILE - 8, 8), 3)
+    for x, y in ((6, 6), (TILE - 7, 6), (6, TILE - 7), (TILE - 7, TILE - 7)):
+        pygame.draw.circle(metal, (70, 80, 96), (x, y), 3)
+        pygame.draw.circle(metal, (210, 220, 235), (x - 1, y - 1), 1)
+    art[METAL] = metal
+    return art
