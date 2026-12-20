@@ -4,8 +4,9 @@ import pygame
 
 from .settings import (
     AIR_ACCEL, ALIGN_ASSIST, COYOTE_TIME, FRICTION, GRAVITY, GROUND_ACCEL,
-    JUMP_BUFFER, JUMP_CUT, JUMP_SPEED, MAX_FALL_SPEED, PLAYER_COLOR,
-    PLAYER_H_TILES, PLAYER_W_TILES, RUN_SPEED, STRIKE_SHOW_TIME, TILE,
+    HURT_KNOCKBACK, HURT_STUN_TIME, INVULNERABLE_TIME, JUMP_BUFFER, JUMP_CUT,
+    JUMP_SPEED, MAX_FALL_SPEED, PLAYER_COLOR, PLAYER_H_TILES, PLAYER_MAX_HEALTH,
+    PLAYER_W_TILES, RUN_SPEED, STOMP_BOUNCE, STRIKE_SHOW_TIME, TILE,
 )
 
 DIRECTIONS = {
@@ -41,6 +42,31 @@ class Player:
         self.move = 0
         self.strike_dir = "right"
         self.strike_timer = 0.0
+        self.health = PLAYER_MAX_HEALTH
+        self.invulnerable = 0.0
+        self.stun = 0.0
+        self.prev_bottom = self.rect.bottom  # used to tell a stomp from a side hit
+
+    @property
+    def dead(self) -> bool:
+        return self.health <= 0
+
+    def hurt(self, amount: int, from_x: float) -> bool:
+        """Take damage unless still flashing from the last hit. Returns True if it landed."""
+        if self.invulnerable > 0 or self.dead:
+            return False
+        self.health = max(0, self.health - amount)
+        self.invulnerable = INVULNERABLE_TIME
+        self.stun = HURT_STUN_TIME
+        away = 1 if self.rect.centerx >= from_x else -1
+        self.vel.x = away * HURT_KNOCKBACK[0]
+        self.vel.y = -HURT_KNOCKBACK[1]
+        return True
+
+    def bounce(self):
+        """Pop upward after stomping an enemy."""
+        self.vel.y = -STOMP_BOUNCE
+        self.coyote = 0.0
 
     # ------------------------------------------------------------------ input
     def press_jump(self):
@@ -52,8 +78,16 @@ class Player:
 
     # ----------------------------------------------------------------- update
     def update(self, dt: float, move: int, level):
+        self.prev_bottom = self.rect.bottom
+        self.invulnerable = max(0.0, self.invulnerable - dt)
+        self.stun = max(0.0, self.stun - dt)
+        if self.stun > 0 or self.dead:
+            move = 0
+            self.jump_buffer = 0.0
         self.move = move
-        if move:
+        if self.stun > 0:
+            pass  # let the knockback carry us
+        elif move:
             self.facing = move
             accel = GROUND_ACCEL if self.on_ground else AIR_ACCEL
             self.vel.x = approach(self.vel.x, move * RUN_SPEED, accel * dt)
@@ -126,6 +160,17 @@ class Player:
         self.strike_dir = direction
         self.strike_timer = STRIKE_SHOW_TIME
 
+    def strike_hitbox(self, direction: str) -> pygame.Rect:
+        """The one-tile-deep area in front of the player that a strike hits enemies in."""
+        r = self.rect
+        if direction == "left":
+            return pygame.Rect(r.left - TILE, r.top, TILE, r.height)
+        if direction == "right":
+            return pygame.Rect(r.right, r.top, TILE, r.height)
+        if direction == "up":
+            return pygame.Rect(r.left, r.top - TILE, r.width, TILE)
+        return pygame.Rect(r.left, r.bottom, r.width, TILE)
+
     def strike_targets(self, direction: str) -> list[tuple[int, int]]:
         """Grid cells a strike checks, in priority order. The first solid one is hit."""
         r = self.rect
@@ -139,6 +184,8 @@ class Player:
 
     # ---------------------------------------------------------------- drawing
     def draw(self, surface: pygame.Surface, offset: pygame.Vector2):
+        if self.invulnerable > 0 and int(self.invulnerable * 15) % 2:
+            return  # flicker while invulnerable
         r = self.rect.move(-int(offset.x), -int(offset.y))
         body = r.inflate(-4, -2)
         pygame.draw.rect(surface, PLAYER_COLOR, body, border_radius=7)

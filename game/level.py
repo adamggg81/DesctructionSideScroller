@@ -59,6 +59,11 @@ class Level:
     def is_solid(self, col: int, row: int) -> bool:
         return self.get(col, row) != EMPTY
 
+    def can_stand(self, col: int, floor_row: int, height: int = 2) -> bool:
+        """True if (col, floor_row) is solid with `height` open cells above it."""
+        return self.is_solid(col, floor_row) and not any(
+            self.is_solid(col, floor_row - k) for k in range(1, height + 1))
+
     def is_solid_at(self, x: float, y: float) -> bool:
         return self.is_solid(int(x // TILE), int(y // TILE))
 

@@ -1,14 +1,17 @@
 """Top-level game: window, main loop, input and world objects."""
 
+import random
+
 import pygame
 
 from .camera import Camera
 from .effects import Effects
+from .enemies import Enemy, Zombie
 from .level import EMPTY, TILE_TYPES, Level
 from .player import DIRECTIONS, Player
 from .settings import (
-    FPS, MAX_DT, SCREEN_HEIGHT, SCREEN_WIDTH, STRIKE_COOLDOWN, TEXT_COLOR,
-    TILE, TITLE,
+    FPS, MAX_DT, PLAYER_MAX_HEALTH, SCREEN_HEIGHT, SCREEN_WIDTH, STOMP_TOLERANCE,
+    STRIKE_COOLDOWN, TEXT_COLOR, TILE, TITLE, ZOMBIE_ROOM_CHANCE,
 )
 
 JUMP_KEYS = (pygame.K_SPACE, pygame.K_w)
@@ -21,6 +24,7 @@ class Game:
         self.screen = pygame.display.set_mode((SCREEN_WIDTH, SCREEN_HEIGHT), pygame.SCALED | pygame.RESIZABLE)
         self.clock = pygame.time.Clock()
         self.font = pygame.font.Font(None, 24)
+        self.big_font = pygame.font.Font(None, 72)
         self.show_grid = False
         self.running = True
         self.new_level()
@@ -33,6 +37,21 @@ class Game:
         self.effects = Effects()
         self.strike_cooldown = 0.0
         self.tiles_destroyed = 0
+        self.enemies_defeated = 0
+        self.enemies: list[Enemy] = self.spawn_enemies()
+
+    def spawn_enemies(self) -> list[Enemy]:
+        """Put zombies on the floors of cave rooms, away from the player's start."""
+        rng = random.Random(self.level.seed)
+        enemies = []
+        for x, floor in self.level.rooms[1:]:  # rooms[0] is where the player starts
+            if rng.random() > ZOMBIE_ROOM_CHANCE:
+                continue
+            spots = [c for c in range(x - 4, x + 5) if self.level.can_stand(c, floor)]
+            if spots:
+                col = rng.choice(spots)
+                enemies.append(Zombie(pygame.Vector2(col * TILE, (floor - 2) * TILE)))
+        return enemies
 
     # ------------------------------------------------------------------- loop
     def run(self):
@@ -65,9 +84,14 @@ class Game:
         move = (keys[pygame.K_d] or keys[pygame.K_RIGHT]) - (keys[pygame.K_a] or keys[pygame.K_LEFT])
         self.player.update(dt, move, self.level)
 
+        view = pygame.Rect(int(self.camera.pos.x), int(self.camera.pos.y), SCREEN_WIDTH, SCREEN_HEIGHT)
+        for enemy in self.enemies:
+            enemy.update(dt, self.level, self.player, view)
+        self.check_enemy_contact()
+
         self.strike_cooldown -= dt
         wants_strike = keys[pygame.K_j] or pygame.mouse.get_pressed()[0]
-        if wants_strike and self.strike_cooldown <= 0:
+        if wants_strike and self.strike_cooldown <= 0 and not self.player.dead:
             if keys[pygame.K_w] or keys[pygame.K_UP]:
                 direction = "up"
             elif keys[pygame.K_s] or keys[pygame.K_DOWN]:
@@ -77,11 +101,35 @@ class Game:
             self.strike(direction)
             self.strike_cooldown = STRIKE_COOLDOWN
 
+        self.remove_defeated()
         self.effects.update(dt, self.level)
         self.camera.update(dt, self.player.rect)
 
+    def check_enemy_contact(self):
+        """Stomp enemies by landing on them; any other touch hurts the player."""
+        player = self.player
+        if player.dead:
+            return
+        for enemy in self.enemies:
+            if not enemy.alive or not player.rect.colliderect(enemy.rect):
+                continue
+            falling_onto = player.vel.y > 0 and player.prev_bottom <= enemy.rect.top + STOMP_TOLERANCE
+            if enemy.STOMPABLE and falling_onto:
+                enemy.take_damage(1)
+                player.bounce()
+                self.camera.add_shake(3)
+            elif player.hurt(enemy.CONTACT_DAMAGE, enemy.rect.centerx):
+                self.camera.add_shake(6)
+
+    def remove_defeated(self):
+        for enemy in self.enemies:
+            if not enemy.alive:
+                self.effects.debris(enemy.center, enemy.COLOR, 18)
+                self.enemies_defeated += 1
+        self.enemies = [e for e in self.enemies if e.alive]
+
     def strike(self, direction: str):
-        """Hit the first solid cell in the strike direction. Destroys exactly one tile."""
+        """Hit enemies in front of the player; if there are none, break the first solid tile."""
         player = self.player
         player.start_strike(direction)
         d = DIRECTIONS[direction]
@@ -89,6 +137,17 @@ class Game:
                                                                    d.y * player.rect.height / 2)
         targets = player.strike_targets(direction)
         hit_row = targets[0][1]
+
+        hitbox = player.strike_hitbox(direction)
+        struck = [e for e in self.enemies if e.alive and e.rect.colliderect(hitbox)]
+        for enemy in struck:
+            enemy.take_damage(1)
+            enemy.vel.x += d.x * 200
+            self.camera.add_shake(3)
+        if struck:
+            targets = []  # the swing was spent on enemies
+            if direction in ("left", "right"):
+                hit_row = struck[0].rect.centery // TILE
 
         for col, row in targets:
             tile = self.level.get(col, row)
@@ -116,22 +175,44 @@ class Game:
         offset = self.camera.offset
         self.screen.fill((0, 0, 0))
         self.level.draw(self.screen, offset, self.show_grid)
+        view = self.screen.get_rect().move(int(offset.x), int(offset.y)).inflate(TILE * 2, TILE * 2)
+        for enemy in self.enemies:
+            if enemy.rect.colliderect(view):
+                enemy.draw(self.screen, offset)
         self.player.draw(self.screen, offset)
         self.effects.draw(self.screen, offset)
         self._draw_hud()
 
     def _draw_hud(self):
         col, row = self.player.rect.x // TILE, self.player.rect.y // TILE
+        for i in range(PLAYER_MAX_HEALTH):
+            self._heart((22 + i * 28, 22), filled=i < self.player.health)
         lines = [
-            f"Tiles destroyed: {self.tiles_destroyed}",
+            f"Tiles destroyed: {self.tiles_destroyed}   Enemies defeated: {self.enemies_defeated}",
             f"Tile pos: {col}, {row}   Seed: {self.level.seed}",
         ]
         for i, text in enumerate(lines):
-            self._text(text, (10, 8 + i * 20))
+            self._text(text, (10, 42 + i * 20))
         self._text("A/D move   W/SPACE jump   J or click: strike (hold W/S for up/down)   G grid   R new level",
                    (10, SCREEN_HEIGHT - 24), alpha=170)
         fps = f"{self.clock.get_fps():.0f} FPS"
         self._text(fps, (SCREEN_WIDTH - 10 - self.font.size(fps)[0], 8))
+
+        if self.player.dead:
+            overlay = pygame.Surface((SCREEN_WIDTH, SCREEN_HEIGHT), pygame.SRCALPHA)
+            overlay.fill((0, 0, 0, 150))
+            self.screen.blit(overlay, (0, 0))
+            title = self.big_font.render("YOU DIED", True, (230, 70, 70))
+            self.screen.blit(title, title.get_rect(center=(SCREEN_WIDTH / 2, SCREEN_HEIGHT / 2 - 20)))
+            sub = "Press R for a new level"
+            self._text(sub, (SCREEN_WIDTH / 2 - self.font.size(sub)[0] / 2, SCREEN_HEIGHT / 2 + 25))
+
+    def _heart(self, center, filled: bool):
+        x, y = center
+        color = (220, 50, 60) if filled else (70, 40, 45)
+        pygame.draw.circle(self.screen, color, (x - 5, y - 3), 6)
+        pygame.draw.circle(self.screen, color, (x + 5, y - 3), 6)
+        pygame.draw.polygon(self.screen, color, [(x - 11, y - 1), (x + 11, y - 1), (x, y + 11)])
 
     def _text(self, text, pos, alpha=255):
         shadow = self.font.render(text, True, (0, 0, 0))

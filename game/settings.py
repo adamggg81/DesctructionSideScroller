@@ -40,6 +40,21 @@ JUMP_BUFFER = 0.12       # jump pressed just before landing still counts
 # How many pixels the player may be nudged to slip into an exact-fit gap
 ALIGN_ASSIST = 8
 
+# Health and getting hit
+PLAYER_MAX_HEALTH = 5
+INVULNERABLE_TIME = 1.0      # seconds of flashing after taking a hit
+HURT_STUN_TIME = 0.25        # input ignored briefly so the knockback reads
+HURT_KNOCKBACK = (280.0, 380.0)
+STOMP_BOUNCE = 520.0         # upward speed after landing on an enemy's head
+STOMP_TOLERANCE = 12         # px: feet may be this far below the head and still count
+
+# ---------------------------------------------------------------------- enemies
+ZOMBIE_SPEED = 85.0          # player runs at RUN_SPEED (220)
+ZOMBIE_WANDER_SPEED = 30.0
+ZOMBIE_ACCEL = 600.0
+ZOMBIE_MEMORY = 1.5          # seconds it keeps chasing after the player leaves the screen
+ZOMBIE_ROOM_CHANCE = 0.7     # chance each cave room (except the start) gets a zombie
+
 # ---------------------------------------------------------------------- strike
 STRIKE_COOLDOWN = 0.20
 STRIKE_SHOW_TIME = 0.12

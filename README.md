@@ -26,6 +26,12 @@ pygame-ce is used because the original `pygame` package has no build for Python 
 - **R**: generate a new level
 - **Esc**: quit
 
+## Health and enemies
+
+- You have 5 hearts. Touching an enemy costs 1 heart, knocks you back, and makes you invulnerable for 1 second.
+- **Zombie** (1 HP): slower than you. It chases you while it's on your screen and keeps chasing for 1.5s after it leaves, walking straight off ledges to get to you. Defeat it by landing on its head (you bounce off) or with a sword strike.
+- All enemies inherit from `Enemy` in `game/enemies/base.py`, which handles health, position, velocity, gravity and tile collision. A new enemy only needs its own `think()` (AI) and `draw()`.
+
 ## Grid rules
 
 - Tiles are 32px. One screen is 30x17 tiles, and the level is 8x4 screens.
