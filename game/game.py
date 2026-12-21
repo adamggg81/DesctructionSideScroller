@@ -87,8 +87,11 @@ class Game:
         self.player.update(dt, move, self.level, crouch)
 
         view = pygame.Rect(int(self.camera.pos.x), int(self.camera.pos.y), SCREEN_WIDTH, SCREEN_HEIGHT)
+        # Enemies block each other. The rects are live, so each enemy sees where the ones
+        # before it have already moved this frame.
+        blockers = [e.rect for e in self.enemies if e.alive]
         for enemy in self.enemies:
-            enemy.update(dt, self.level, self.player, view)
+            enemy.update(dt, self.level, self.player, view, blockers)
         self.check_enemy_contact()
         for corpse in self.corpses:
             if corpse.update(dt, self.level):

@@ -14,16 +14,19 @@ def approach(value: float, target: float, step: float) -> float:
 class PhysicsBody:
     """Anything with a rect that falls under gravity and collides with solid tiles.
 
-    Users set self.rect, self.pos (float top-left) and self.vel.
+    Users set self.rect, self.pos (float top-left) and self.vel. `blockers` are extra solid
+    rects, such as other enemies. One that already overlaps this body doesn't block it,
+    so two bodies that somehow end up inside each other can still walk apart.
     """
 
-    def apply_physics(self, dt: float, level):
+    def apply_physics(self, dt: float, level, blockers=()):
         self.vel.y = min(self.vel.y + GRAVITY * dt, MAX_FALL_SPEED)
 
         self.hit_wall = False
+        before = self.rect.copy()
         self.pos.x += self.vel.x * dt
         self.rect.x = round(self.pos.x)
-        hits = level.solid_rects(self.rect)
+        hits = level.solid_rects(self.rect) + self._newly_touching(before, blockers)
         if hits:
             if self.vel.x > 0:
                 self.rect.right = min(h.left for h in hits)
@@ -33,9 +36,10 @@ class PhysicsBody:
             self.vel.x = 0
             self.hit_wall = True
 
+        before = self.rect.copy()
         self.pos.y += self.vel.y * dt
         self.rect.y = round(self.pos.y)
-        hits = level.solid_rects(self.rect)
+        hits = level.solid_rects(self.rect) + self._newly_touching(before, blockers)
         if hits:
             if self.vel.y > 0:
                 self.rect.bottom = min(h.top for h in hits)
@@ -44,7 +48,13 @@ class PhysicsBody:
             self.pos.y = self.rect.y
             self.vel.y = 0
 
-        self.on_ground = bool(level.solid_rects(self.rect.move(0, 1)))
+        below = self.rect.move(0, 1)
+        self.on_ground = bool(level.solid_rects(below) or self._newly_touching(self.rect, blockers, below))
+
+    def _newly_touching(self, before: pygame.Rect, blockers, rect: pygame.Rect | None = None) -> list:
+        """Blockers that `rect` (default: self.rect) overlaps but `before` did not."""
+        rect = rect or self.rect
+        return [b for b in blockers if b is not self.rect and rect.colliderect(b) and not before.colliderect(b)]
 
 
 class Enemy(PhysicsBody):
@@ -80,11 +90,14 @@ class Enemy(PhysicsBody):
             self.alive = False
 
     # ----------------------------------------------------------------- update
-    def update(self, dt: float, level, player, view: pygame.Rect):
-        """Called once per frame. `view` is the camera's visible area in world pixels."""
+    def update(self, dt: float, level, player, view: pygame.Rect, blockers=()):
+        """Called once per frame. `view` is the camera's visible area in world pixels.
+
+        `blockers` are the rects of the other enemies, which this one can't move into.
+        """
         self.hurt_timer = max(0.0, self.hurt_timer - dt)
         self.think(dt, level, player, view)
-        self.apply_physics(dt, level)
+        self.apply_physics(dt, level, blockers)
 
     def think(self, dt: float, level, player, view: pygame.Rect):
         """AI hook: decide where to go by setting self.vel.x (and anything else)."""
