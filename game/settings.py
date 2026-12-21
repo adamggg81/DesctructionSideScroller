@@ -65,6 +65,12 @@ CORPSE_BLAST_RADIUS = 2      # tiles reached in every direction: 1 = 3x3 area, 2
 CORPSE_BLAST_DAMAGE = 1      # to the player and to enemies anywhere in the blast
 CORPSE_BLAST_KNOCKBACK = 300.0  # sideways speed given to enemies caught in the blast
 
+# ---------------------------------------------------------------------- ladders
+LADDER_START_COUNT = 5       # ladders in the inventory at the start of each level
+LADDER_HEIGHT = 8            # tiles, from the player's head row up (shorter if it meets terrain)
+CLIMB_SPEED = 170.0          # px/s up or down a ladder
+LADDER_REGRAB_DELAY = 0.3    # s after jumping off before a held W/S grabs a ladder again
+
 # ---------------------------------------------------------------------- strike
 STRIKE_COOLDOWN = 0.20
 STRIKE_SHOW_TIME = 0.15   # length of the sword swing animation

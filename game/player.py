@@ -6,7 +6,7 @@ import pygame
 
 from .cat_sprite import CROUCH_DROP, MARGIN, TOP_MARGIN, draw_cat
 from .settings import (
-    AIR_ACCEL, ALIGN_ASSIST, COYOTE_TIME, FRICTION, GRAVITY, GROUND_ACCEL,
+    AIR_ACCEL, ALIGN_ASSIST, CLIMB_SPEED, COYOTE_TIME, LADDER_REGRAB_DELAY, FRICTION, GRAVITY, GROUND_ACCEL,
     HURT_KNOCKBACK, HURT_STUN_TIME, INVULNERABLE_TIME, JUMP_BUFFER, JUMP_CUT,
     JUMP_SPEED, MAX_FALL_SPEED, PLAYER_H_TILES, PLAYER_MAX_HEALTH,
     PLAYER_W_TILES, RUN_SPEED, STOMP_BOUNCE, STRIKE_SHOW_TIME, TILE,
@@ -57,6 +57,8 @@ class Player:
         self.strike_dir = "right"
         self.strike_timer = 0.0
         self.crouching = False
+        self.climbing = None  # the Ladder being climbed, if any
+        self.regrab_delay = 0.0
         self.health = PLAYER_MAX_HEALTH
         self.invulnerable = 0.0
         self.stun = 0.0
@@ -75,7 +77,8 @@ class Player:
         self.health = max(0, self.health - amount)
         self.invulnerable = INVULNERABLE_TIME
         self.stun = HURT_STUN_TIME
-        away = 1 if self.rect.centerx >= from_x else -1
+        self.climbing = None  # knocked off any ladder
+        away =1 if self.rect.centerx >= from_x else -1
         self.vel.x = away * HURT_KNOCKBACK[0]
         self.vel.y = -HURT_KNOCKBACK[1]
         return True
@@ -84,24 +87,59 @@ class Player:
         """Pop upward after stomping an enemy."""
         self.vel.y = -STOMP_BOUNCE
         self.coyote = 0.0
+        self.climbing = None
 
     # ------------------------------------------------------------------ input
     def press_jump(self):
         self.jump_buffer = JUMP_BUFFER
 
     def release_jump(self):
-        if self.vel.y < 0:
+        if self.vel.y < 0 and not self.climbing:
             self.vel.y *= JUMP_CUT
 
+    def try_grab(self, ladders, level, direction: int) -> bool:
+        """Grab a ladder in the player's column (direction -1 = up, 1 = down). True if grabbed.
+
+        Climbing down only grabs in mid-air: on the ground there's nowhere lower to go.
+        """
+        if (self.climbing or self.dead or self.stun > 0 or self.regrab_delay > 0
+                or (direction > 0 and self.on_ground)):
+            return False
+        col = self.rect.centerx // TILE
+        for ladder in ladders:
+            if ladder.col != col or not self.rect.colliderect(ladder.rect):
+                continue
+            snapped = self.rect.copy()
+            snapped.x = col * TILE
+            if level.solid_rects(snapped):
+                return False
+            self.rect = snapped
+            self.pos.x = snapped.x
+            self.vel.update(0, 0)
+            self.climbing = ladder
+            self.crouching = False
+            self.jump_buffer = self.coyote = 0.0
+            return True
+        return False
+
     # ----------------------------------------------------------------- update
-    def update(self, dt: float, move: int, level, crouch: bool = False):
+    def update(self, dt: float, move: int, level, crouch: bool = False, climb: int = 0, ladders=()):
+        """`climb` is the held climb direction: -1 up, 1 down, 0 neither. Holding it while
+        in a ladder's column grabs the ladder."""
         self.prev_bottom = self.rect.bottom
         self.invulnerable = max(0.0, self.invulnerable - dt)
         self.stun = max(0.0, self.stun - dt)
+        self.regrab_delay = max(0.0, self.regrab_delay - dt)
         if self.stun > 0 or self.dead:
-            move = 0
+            move = climb = 0
             crouch = False
             self.jump_buffer = 0.0
+            self.climbing = None
+        if climb and not self.climbing:
+            self.try_grab(ladders, level, climb)
+        if self.climbing and self._climb(dt, move, climb, level):
+            self._advance_timers(dt)
+            return
         # Crouching only works on the ground. You can turn around but not walk.
         self.crouching = crouch and self.on_ground
         if self.crouching:
@@ -130,16 +168,48 @@ class Player:
         self._move_x(self.vel.x * dt, level)
         self._move_y(self.vel.y * dt, level)
         self.on_ground = bool(level.solid_rects(self.rect.move(0, 1)))
-        self.strike_timer = max(0.0, self.strike_timer - dt)
+        self._advance_timers(dt)
 
+    def _climb(self, dt: float, move: int, climb: int, level) -> bool:
+        """Move on the ladder. Returns False if the player let go and normal physics should run."""
+        ladder = self.climbing
+        if self.jump_buffer > 0:            # jump off
+            self.climbing = None
+            self.jump_buffer = 0.0
+            self.vel.y = -JUMP_SPEED
+            self.regrab_delay = LADDER_REGRAB_DELAY  # so a held W doesn't catch the ladder at once
+            return False
+        if move and not climb:              # step off sideways
+            self.climbing = None
+            self.vel.y = 0.0
+            return False
+
+        self.move = 0
+        self.crouching = False
+        self.vel.update(0, climb * CLIMB_SPEED)
+        self._move_y(self.vel.y * dt, level, nudge=False)
+        if self.rect.bottom < ladder.rect.top:  # feet can climb as high as the ladder's top
+            self.rect.bottom = ladder.rect.top
+            self.pos.y = self.rect.y
+            self.vel.y = 0.0
+        self.on_ground = bool(level.solid_rects(self.rect.move(0, 1)))
+        if (climb > 0 and self.on_ground) or self.rect.top >= ladder.rect.bottom:
+            self.climbing = None            # reached the ground, or climbed off the bottom
+        return True
+
+    def _advance_timers(self, dt: float):
+        self.strike_timer = max(0.0, self.strike_timer - dt)
         self.anim_time += dt
         if self.walking:
-            self.walk_phase += abs(self.vel.x) * dt / STRIDE_LENGTH
+            self.walk_phase += abs(self.vel.x or self.vel.y) * dt / STRIDE_LENGTH
         else:
             self.walk_phase = 0.0
 
     @property
     def walking(self) -> bool:
+        """Legs animate when running on the ground or moving on a ladder."""
+        if self.climbing:
+            return self.vel.y != 0
         return self.on_ground and abs(self.vel.x) > 20
 
     def _move_x(self, dx: float, level):
@@ -159,14 +229,14 @@ class Player:
         self.pos.x = self.rect.x
         self.vel.x = 0
 
-    def _move_y(self, dy: float, level):
+    def _move_y(self, dy: float, level, nudge: bool = True):
         self.pos.y += dy
         self.rect.y = round(self.pos.y)
         hits = level.solid_rects(self.rect)
         if not hits:
             return
         # Going up into a shaft, or standing still over a 1-wide hole: slide into it.
-        if dy < 0 or not self.move:
+        if nudge and (dy < 0 or not self.move):
             if self._try_nudge(level, vertical=False):
                 return
         if dy > 0:
@@ -255,7 +325,8 @@ class Player:
         local_angle = None
         if sword_angle is not None:
             local_angle = sword_angle if self.facing > 0 else 180.0 - sword_angle
-        sprite = draw_cat(self.walk_phase, self.walking, not self.on_ground, self.vel.y < 0,
+        airborne = not self.on_ground and not self.climbing
+        sprite = draw_cat(self.walk_phase, self.walking, airborne, self.vel.y < 0,
                           self.anim_time, local_angle, self.crouching)
         if self.facing < 0:
             sprite = pygame.transform.flip(sprite, True, False)

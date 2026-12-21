@@ -20,9 +20,10 @@ pygame-ce is used because the original `pygame` package has no build for Python 
 ## Controls
 
 - **A / D** or arrow keys: move
-- **W / Space**: jump (hold for a higher jump, up to 2 tiles)
+- **Space**: jump (hold for a higher jump, up to 2 tiles)
 - **Shift**: crouch (only on the ground; you can turn around but not walk)
 - **J** or **left mouse**: swing the sword top-to-bottom in the direction you face. It reaches both tiles beside you but breaks only one per swing: the upper one first, then the lower. Crouching flips that to lower first. Hold **W** to strike up or **S** to strike down
+- **Right mouse**: place a ladder (see below)
 - **W / Up** while standing in the yellow exit door: win the level
 - **G**: toggle the grid overlay
 - **R**: generate a new level
@@ -33,6 +34,14 @@ pygame-ce is used because the original `pygame` package has no build for Python 
 Each level has a yellow exit door, 2 tiles wide and 3 tall, standing on the floor of one of the cave rooms farthest from the start (a random pick from the farthest quarter). Stand in it and press **W** or **Up** to complete the level, then **R** for a new one. The two tiles under the door are always metal, so its floor can't be broken.
 
 For debugging, the HUD shows the door's tile position (its top-left cell) and how far it is from you: tiles right/left, and tiles up/down from your feet to the door's floor.
+
+## Inventory: ladders
+
+- You start each level with 5 ladders; the HUD shows how many are left.
+- **Right-click** places one in your column. Its base is the cell your head is in and it reaches up 8 tiles, or stops below the first terrain tile it meets. You can't place a second ladder over one that's already there.
+- Hold **W / Up** while in the ladder's column to grab it and climb up, **S / Down** to climb down (S only grabs in mid-air). Holding the key is enough: you can walk or jump into a ladder's column with W already held and you'll catch it. Your feet can climb as high as the ladder's top, so you can step off onto a ledge with **A / D**.
+- **Space** jumps off; for 0.3s afterwards a held W/S won't grab a ladder (`LADDER_REGRAB_DELAY`), so the jump isn't cancelled. Getting hit knocks you off.
+- Ladders aren't solid, enemies ignore them, and nothing breaks them. Tuning: `LADDER_START_COUNT`, `LADDER_HEIGHT`, `CLIMB_SPEED` in `game/settings.py`.
 
 ## Health and enemies
 

@@ -7,15 +7,16 @@ import pygame
 from .camera import Camera
 from .effects import Effects
 from .exit_door import ExitDoor
+from .ladder import Ladder
 from .enemies import Corpse, Enemy, Zombie
 from .level import EMPTY, TILE_TYPES, Level
 from .player import DIRECTIONS, Player
 from .settings import (
-    CORPSE_BLAST_DAMAGE, CORPSE_BLAST_KNOCKBACK, CORPSE_BLAST_RADIUS, EXIT_COLOR, FPS, MAX_DT, PLAYER_MAX_HEALTH,
+    CORPSE_BLAST_DAMAGE, CORPSE_BLAST_KNOCKBACK, CORPSE_BLAST_RADIUS, EXIT_COLOR, FPS, LADDER_START_COUNT, MAX_DT, PLAYER_MAX_HEALTH,
     SCREEN_HEIGHT, SCREEN_WIDTH, STOMP_TOLERANCE, STRIKE_COOLDOWN, TEXT_COLOR, TILE, TITLE, ZOMBIE_ROOM_CHANCE,
 )
 
-JUMP_KEYS = (pygame.K_SPACE, pygame.K_w)
+JUMP_KEYS = (pygame.K_SPACE,)
 EXIT_KEYS = (pygame.K_w, pygame.K_UP)
 
 
@@ -36,6 +37,8 @@ class Game:
         self.player = Player(self.level.spawn)
         self.exit_door = ExitDoor(self.level.exit_cell)
         self.won = False
+        self.ladders: list[Ladder] = []
+        self.ladders_left = LADDER_START_COUNT
         self.camera = Camera(self.level.pixel_width, self.level.pixel_height)
         self.camera.snap_to(self.player.rect)
         self.effects = Effects()
@@ -85,6 +88,8 @@ class Game:
                     self.won = True
                 elif event.key in JUMP_KEYS:
                     self.player.press_jump()
+            elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 3 and not self.won:
+                self.place_ladder()
             elif event.type == pygame.KEYUP and event.key in JUMP_KEYS:
                 self.player.release_jump()
 
@@ -94,7 +99,8 @@ class Game:
         keys = pygame.key.get_pressed()
         move = (keys[pygame.K_d] or keys[pygame.K_RIGHT]) - (keys[pygame.K_a] or keys[pygame.K_LEFT])
         crouch = keys[pygame.K_LSHIFT] or keys[pygame.K_RSHIFT]
-        self.player.update(dt, move, self.level, crouch)
+        climb = (keys[pygame.K_s] or keys[pygame.K_DOWN]) - (keys[pygame.K_w] or keys[pygame.K_UP])
+        self.player.update(dt, move, self.level, crouch, climb, self.ladders)
 
         view = pygame.Rect(int(self.camera.pos.x), int(self.camera.pos.y), SCREEN_WIDTH, SCREEN_HEIGHT)
         # Enemies block each other. The rects are live, so each enemy sees where the ones
@@ -123,6 +129,19 @@ class Game:
         self.remove_defeated()
         self.effects.update(dt, self.level)
         self.camera.update(dt, self.player.rect)
+
+    def place_ladder(self):
+        """Use a ladder from the inventory: its base goes in the player's head cell."""
+        player = self.player
+        if self.ladders_left <= 0 or player.dead:
+            return
+        col, base = player.rect.centerx // TILE, player.rect.top // TILE
+        if any(ladder.covers(col, base) for ladder in self.ladders):
+            return  # already a ladder here
+        ladder = Ladder.build(self.level, col, base)
+        if ladder:
+            self.ladders.append(ladder)
+            self.ladders_left -= 1
 
     def check_enemy_contact(self):
         """Stomp enemies by landing on them; any other touch hurts the player."""
@@ -213,8 +232,11 @@ class Game:
         offset = self.camera.offset
         self.screen.fill((0, 0, 0))
         self.level.draw(self.screen, offset, self.show_grid)
-        self.exit_door.draw(self.screen, offset)
         view = self.screen.get_rect().move(int(offset.x), int(offset.y)).inflate(TILE * 2, TILE * 2)
+        self.exit_door.draw(self.screen, offset)
+        for ladder in self.ladders:
+            if ladder.rect.colliderect(view):
+                ladder.draw(self.screen, offset)
         for body in [*self.corpses, *self.enemies]:
             if body.rect.colliderect(view):
                 body.draw(self.screen, offset)
@@ -230,11 +252,16 @@ class Game:
             f"Tiles destroyed: {self.tiles_destroyed}   Enemies defeated: {self.enemies_defeated}",
             f"Tile pos: {col}, {row}   Seed: {self.level.seed}",
             self._exit_hint(),
+            f"Ladders: {self.ladders_left}",
         ]
         for i, text in enumerate(lines):
             self._text(text, (10, 42 + i * 20))
-        self._text("A/D move  W/SPACE jump  SHIFT crouch  W/UP at door: exit  J/click: strike (hold W/S: up/down)  G grid  R new level",
-                   (10, SCREEN_HEIGHT - 24), alpha=170)
+        controls = [
+            "A/D move   SPACE jump   SHIFT crouch   J/click: strike (hold W/S: up/down)   G grid   R new level",
+            "Right-click: place ladder   hold W/S at a ladder: climb   SPACE: jump off   W/UP at door: exit",
+        ]
+        for i, text in enumerate(controls):
+            self._text(text, (10, SCREEN_HEIGHT - 44 + i * 20), alpha=170)
         fps = f"{self.clock.get_fps():.0f} FPS"
         self._text(fps, (SCREEN_WIDTH - 10 - self.font.size(fps)[0], 8))
 
