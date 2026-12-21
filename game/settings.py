@@ -61,7 +61,8 @@ CORPSE_FLASHES = 3
 CORPSE_FLASH_INTERVAL = 0.5  # a flash starts every this many seconds after the body lands
 CORPSE_FLASH_TIME = 0.15     # how long each flash lasts; the blast follows the last one
 CORPSE_FRICTION = 1500.0     # a knocked-back body slides to a stop
-CORPSE_BLAST_DAMAGE = 1      # to the player and to enemies anywhere in the 3x3 blast
+CORPSE_BLAST_RADIUS = 2      # tiles reached in every direction: 1 = 3x3 area, 2 = 5x5, ...
+CORPSE_BLAST_DAMAGE = 1      # to the player and to enemies anywhere in the blast
 CORPSE_BLAST_KNOCKBACK = 300.0  # sideways speed given to enemies caught in the blast
 
 # ---------------------------------------------------------------------- strike

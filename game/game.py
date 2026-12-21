@@ -10,7 +10,7 @@ from .enemies import Corpse, Enemy, Zombie
 from .level import EMPTY, TILE_TYPES, Level
 from .player import DIRECTIONS, Player
 from .settings import (
-    CORPSE_BLAST_DAMAGE, CORPSE_BLAST_KNOCKBACK, FPS, MAX_DT, PLAYER_MAX_HEALTH, SCREEN_HEIGHT,
+    CORPSE_BLAST_DAMAGE, CORPSE_BLAST_KNOCKBACK, CORPSE_BLAST_RADIUS, FPS, MAX_DT, PLAYER_MAX_HEALTH, SCREEN_HEIGHT,
     SCREEN_WIDTH, STOMP_TOLERANCE, STRIKE_COOLDOWN, TEXT_COLOR, TILE, TITLE, ZOMBIE_ROOM_CHANCE,
 )
 
@@ -142,22 +142,22 @@ class Game:
         self.enemies = [e for e in self.enemies if e.alive]
 
     def explode(self, corpse: Corpse):
-        """Blast the 3x3 cells around the body: break destructible tiles, hurt the player and enemies."""
+        """Blast every cell within CORPSE_BLAST_RADIUS tiles of the body (a square: 3x3 at radius 1,
+        5x5 at radius 2): break destructible tiles, hurt the player and enemies."""
         col, row = corpse.cell
-        blast = pygame.Rect((col - 1) * TILE, (row - 1) * TILE, TILE * 3, TILE * 3)
+        r = CORPSE_BLAST_RADIUS
+        blast = pygame.Rect((col - r) * TILE, (row - r) * TILE, TILE * (2 * r + 1), TILE * (2 * r + 1))
         center = pygame.Vector2(blast.center)
-        for dr in (-1, 0, 1):
-            for dc in (-1, 0, 1):
-                if dc == dr == 0:
-                    continue
+        for dr in range(-r, r + 1):
+            for dc in range(-r, r + 1):
                 tile = self.level.get(col + dc, row + dr)
                 if tile != EMPTY and TILE_TYPES[tile].destructible:
                     self.level.set(col + dc, row + dr, EMPTY)
                     self.effects.debris(pygame.Vector2(self.level.cell_rect(col + dc, row + dr).center),
                                         TILE_TYPES[tile].color)
                     self.tiles_destroyed += 1
-        self.effects.explosion(center)
-        self.camera.add_shake(8)
+        self.effects.explosion(center, TILE * (r + 0.5))
+        self.camera.add_shake(6 + 2 * r)
 
         if self.player.rect.colliderect(blast):
             self.player.hurt(CORPSE_BLAST_DAMAGE, center.x)
