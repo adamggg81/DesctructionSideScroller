@@ -6,7 +6,10 @@ from dataclasses import dataclass
 
 import pygame
 
-from .settings import CAVE_BG, LEVEL_COLS, LEVEL_ROWS, LEVEL_SCREENS_H, LEVEL_SCREENS_W, TILE
+from .settings import (
+    CAVE_BG, LEVEL_COLS, LEVEL_ROWS, LEVEL_SCREENS_H, LEVEL_SCREENS_W, SPIKE_PIT_MAX_WIDTH, SPIKE_PITS,
+    SPIKE_SAFE_RADIUS, SPIKE_SPACING, TILE,
+)
 
 EMPTY, DIRT, STONE, METAL = 0, 1, 2, 3
 
@@ -29,6 +32,7 @@ TUNNEL_HEIGHT = 4      # side tunnels: room for a 2-tall player to hop 1-tile st
 STAIR_RISE = 2         # each staircase step is one full jump high
 STAIR_HEADROOM = 5     # open rows above each step: 2 (player) + 2 (jump) + 1 spare
 EXIT_W, EXIT_H = 2, 3  # exit door size, in tiles (wide, tall)
+PIT_HEADROOM = 3       # open rows above a spike pit and its lips, so it can be jumped over
 
 
 class Level:
@@ -160,6 +164,7 @@ class Level:
         for steps in stairs:  # placed last so nothing erases a step
             for col, floor in steps:
                 g[floor][col] = g[floor][col] or DIRT
+        self.stair_steps = {cell for steps in stairs for cell in steps}
 
         # 5. Unbreakable border all around
         for row in range(rows):
@@ -179,6 +184,45 @@ class Level:
         self.spawn = pygame.Vector2(spawn_col * TILE, (floor - 2) * TILE)
 
         self.exit_cell = self._place_exit(rng, nodes, nodes[(0, 0)])
+        self.spike_pits = self._carve_pits(rng, (spawn_col, floor))
+
+    def _carve_pits(self, rng, start) -> list[tuple[int, int]]:
+        """Dig spike pits into flat stretches of floor: 1 tile deep and 1 to SPIKE_PIT_MAX_WIDTH
+        wide, with a solid lip on each side, a solid bottom and PIT_HEADROOM open rows above,
+        so they can be jumped. Never on a staircase, near the player's start or at the exit.
+
+        Returns the pit cells; the game puts a floor spike in each.
+        """
+        start_col, start_floor = start
+        door_col, door_top = self.exit_cell
+        door_floor = door_top + EXIT_H
+
+        def fits(left, width, floor):
+            if max(abs(left - start_col), abs(floor - start_floor)) <= SPIKE_SAFE_RADIUS:
+                return False
+            if floor == door_floor and left - 2 <= door_col + EXIT_W and door_col - 2 <= left + width:
+                return False
+            for col in range(left - 1, left + width + 1):  # the pit and both lips
+                if (not self.is_solid(col, floor) or (col, floor) in self.stair_steps
+                        or any(self.is_solid(col, floor - k) for k in range(1, PIT_HEADROOM + 1))):
+                    return False
+            return all(self.is_solid(col, floor + 1) for col in range(left, left + width))
+
+        spots = [(c, r) for r in range(2, self.rows - 2) for c in range(2, self.cols - 2 - SPIKE_PIT_MAX_WIDTH)]
+        rng.shuffle(spots)
+        cells, taken = [], []
+        for col, floor in spots:
+            if len(taken) >= SPIKE_PITS:
+                break
+            width = rng.randint(1, SPIKE_PIT_MAX_WIDTH)
+            if not fits(col, width, floor) or any(
+                    max(abs(col - c), abs(floor - r)) <= SPIKE_SPACING for c, r in taken):
+                continue
+            taken.append((col, floor))
+            for c in range(col, col + width):
+                self._carve(c, floor)
+                cells.append((c, floor))
+        return cells
 
     def _place_exit(self, rng, nodes, start) -> tuple[int, int]:
         """Pick a room among the farthest from the start and stand a door on its floor.

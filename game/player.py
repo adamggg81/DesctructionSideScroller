@@ -63,6 +63,7 @@ class Player:
         self.invulnerable = 0.0
         self.stun = 0.0
         self.prev_bottom = self.rect.bottom  # used to tell a stomp from a side hit
+        self.prev_rect = self.rect.copy()    # where it was last frame: which side it touched a spike from
         self.anim_time = 0.0
         self.walk_phase = 0.0
 
@@ -81,17 +82,21 @@ class Player:
         box.bottom = self.rect.bottom
         return box
 
-    def hurt(self, amount: int, from_x: float) -> bool:
-        """Take damage unless still flashing from the last hit. Returns True if it landed."""
+    def hurt(self, amount: int, from_x: float, knockback: tuple[float, float] | None = None) -> bool:
+        """Take damage unless still flashing from the last hit. Returns True if it landed.
+
+        `knockback` is (sideways speed away from from_x, vertical velocity: negative is up).
+        By default it's HURT_KNOCKBACK, thrown upward."""
         if self.invulnerable > 0 or self.dead:
             return False
         self.health = max(0, self.health - amount)
         self.invulnerable = INVULNERABLE_TIME
         self.stun = HURT_STUN_TIME
         self.climbing = None  # knocked off any ladder
-        away =1 if self.rect.centerx >= from_x else -1
-        self.vel.x = away * HURT_KNOCKBACK[0]
-        self.vel.y = -HURT_KNOCKBACK[1]
+        speed_x, vel_y = knockback or (HURT_KNOCKBACK[0], -HURT_KNOCKBACK[1])
+        away = 1 if self.rect.centerx >= from_x else -1
+        self.vel.x = away * speed_x
+        self.vel.y = vel_y
         return True
 
     def bounce(self):
@@ -138,6 +143,7 @@ class Player:
         """`climb` is the held climb direction: -1 up, 1 down, 0 neither. Holding it while
         in a ladder's column grabs the ladder."""
         self.prev_bottom = self.rect.bottom
+        self.prev_rect = self.rect.copy()
         self.invulnerable = max(0.0, self.invulnerable - dt)
         self.stun = max(0.0, self.stun - dt)
         self.regrab_delay = max(0.0, self.regrab_delay - dt)

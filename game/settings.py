@@ -84,6 +84,20 @@ CORPSE_BLAST_RADIUS = 2      # tiles reached in every direction: 1 = 3x3 area, 2
 CORPSE_BLAST_DAMAGE = 1      # to the player and to enemies anywhere in the blast
 CORPSE_BLAST_KNOCKBACK = 300.0  # sideways speed given to enemies caught in the blast
 
+# ---------------------------------------------------------------------- spikes
+SPIKE_DAMAGE = 1                 # to the player or an enemy, per touch
+SPIKE_KNOCKBACK = (300.0, 420.0) # sideways and upward speed given to whatever a spike hurts
+SPIKE_CEILING_KNOCK_DOWN = 150.0 # downward-pointing spikes push down instead of up
+SPIKE_HIT_WIDTH = 24             # px: the part of the tile that hurts, centered. A bit smaller than
+SPIKE_HIT_HEIGHT = 20            # the art (32 wide, 26 tall) so brushing past the edge is forgiving
+SPIKE_ENEMY_COOLDOWN = 1.0       # s before spikes can hurt the same enemy again (the player uses INVULNERABLE_TIME)
+SPIKE_PITS = 25                  # floor spikes only sit in pits: this many dug into the floors per level
+SPIKE_PIT_MAX_WIDTH = 2          # tiles; a 1-wide pit can be walked over, a 2-wide one needs a hop
+SPIKE_CEILING_RUNS = 25          # groups of ceiling spikes per level
+SPIKE_MAX_RUN = 2                # ceiling spikes side by side in one group
+SPIKE_SPACING = 4                # tiles kept between pits and ceiling groups
+SPIKE_SAFE_RADIUS = 10           # tiles around the player's start kept free of spikes
+
 # ---------------------------------------------------------------------- ladders
 LADDER_START_COUNT = 5       # ladders in the inventory at the start of each level
 LADDER_HEIGHT = 8            # tiles, from the player's head row up (shorter if it meets terrain)

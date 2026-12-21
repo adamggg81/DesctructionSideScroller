@@ -13,8 +13,10 @@ from .level import EMPTY, TILE_TYPES, Level
 from .player import DIRECTIONS, Player
 from .settings import (
     ARROW_DAMAGE, CORPSE_BLAST_DAMAGE, CORPSE_BLAST_KNOCKBACK, CORPSE_BLAST_RADIUS, EXIT_COLOR, FPS, LADDER_START_COUNT, MAX_DT, PLAYER_MAX_HEALTH,
-    SCREEN_HEIGHT, SCREEN_WIDTH, SKELETON_ROOM_CHANCE, STOMP_TOLERANCE, STRIKE_COOLDOWN, TEXT_COLOR, TILE, TITLE, ZOMBIE_ROOM_CHANCE,
+    SCREEN_HEIGHT, SCREEN_WIDTH, SKELETON_ROOM_CHANCE, SPIKE_CEILING_RUNS, SPIKE_DAMAGE, SPIKE_ENEMY_COOLDOWN,
+    SPIKE_SAFE_RADIUS, STOMP_TOLERANCE, STRIKE_COOLDOWN, TEXT_COLOR, TILE, TITLE, ZOMBIE_ROOM_CHANCE,
 )
+from .spikes import Spike, place_spikes
 
 JUMP_KEYS = (pygame.K_SPACE,)
 EXIT_KEYS = (pygame.K_w, pygame.K_UP)
@@ -46,6 +48,7 @@ class Game:
         self.tiles_destroyed = 0
         self.enemies_defeated = 0
         self.enemies: list[Enemy] = self.spawn_enemies()
+        self.spikes: list[Spike] = self.spawn_spikes()
         self.corpses: list[Corpse] = []
         self.arrows: list[Arrow] = []
 
@@ -64,6 +67,15 @@ class Game:
                     spots.remove(col)
                     enemies.append(kind(pygame.Vector2(col * TILE, (floor - 2) * TILE)))
         return enemies
+
+    def spawn_spikes(self) -> list[Spike]:
+        """Floor spikes in the level's pits, and ceiling spikes kept away from the player's
+        start, the exit door and where each enemy stands."""
+        rng = random.Random(self.level.seed + 1)  # its own stream, so enemy placement doesn't shift
+        keep_clear = [self.player.rect.inflate(SPIKE_SAFE_RADIUS * TILE * 2, SPIKE_SAFE_RADIUS * TILE * 2),
+                      self.exit_door.rect.inflate(TILE * 4, TILE * 2)]
+        keep_clear += [e.rect.inflate(TILE * 4, TILE * 4) for e in self.enemies]
+        return place_spikes(self.level, rng, SPIKE_CEILING_RUNS, keep_clear)
 
     # ------------------------------------------------------------------- loop
     def run(self):
@@ -115,6 +127,7 @@ class Game:
             self.arrows += enemy.projectiles
             enemy.projectiles.clear()
         self.check_enemy_contact()
+        self.update_spikes(dt)
         self.update_arrows(dt)
         for corpse in self.corpses:
             if corpse.update(dt, self.level):
@@ -165,6 +178,35 @@ class Game:
                 self.camera.add_shake(3)
             elif player.hurt(enemy.CONTACT_DAMAGE, enemy.rect.centerx):
                 self.camera.add_shake(6)
+
+    def update_spikes(self, dt: float):
+        """Drop spikes whose tile is gone, then hurt and knock back anyone touching one."""
+        settled = {s.cell for s in self.spikes if not s.falling}
+        for spike in sorted(self.spikes, key=lambda s: -s.rect.bottom):  # lowest first: a stack drops together
+            spike.update(dt, self.level, settled)
+
+        player = self.player
+        for spike in self.spikes:
+            if not player.dead and spike.hurts(player.hurtbox, player.prev_rect):
+                away = self.push_direction(spike, player.rect, -player.facing)
+                if player.hurt(SPIKE_DAMAGE, player.rect.centerx - away, spike.knockback):
+                    self.camera.add_shake(5)
+            for enemy in self.enemies:
+                if enemy.alive and enemy.spike_cooldown <= 0 and spike.hurts(enemy.rect, enemy.prev_rect):
+                    enemy.take_damage(SPIKE_DAMAGE)  # a killed enemy's body keeps the knockback
+                    enemy.spike_cooldown = SPIKE_ENEMY_COOLDOWN
+                    speed_x, vel_y = spike.knockback
+                    enemy.vel.x = self.push_direction(spike, enemy.rect, -enemy.facing) * speed_x
+                    enemy.vel.y = vel_y
+
+    @staticmethod
+    def push_direction(spike: Spike, body: pygame.Rect, fallback: int) -> int:
+        """Which way (-1 or 1) a spike knocks a body: away from the spike's center, or
+        `fallback` (back the way it was facing) when it came straight down or up onto it."""
+        dx = body.centerx - spike.rect.centerx
+        if abs(dx) < 4:
+            return fallback
+        return 1 if dx > 0 else -1
 
     def update_arrows(self, dt: float):
         """Arrows fly level until they hit an enemy, the player or a tile, and stop at the first.
@@ -273,6 +315,9 @@ class Game:
         self.level.draw(self.screen, offset, self.show_grid)
         view = self.screen.get_rect().move(int(offset.x), int(offset.y)).inflate(TILE * 2, TILE * 2)
         self.exit_door.draw(self.screen, offset)
+        for spike in self.spikes:
+            if spike.rect.colliderect(view):
+                spike.draw(self.screen, offset)
         for ladder in self.ladders:
             if ladder.rect.colliderect(view):
                 ladder.draw(self.screen, offset)

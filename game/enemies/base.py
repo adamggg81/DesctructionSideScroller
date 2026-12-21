@@ -87,6 +87,8 @@ class Enemy(PhysicsBody):
         self.on_ground = False
         self.hit_wall = False   # set when horizontal movement was blocked this frame
         self.hurt_timer = 0.0   # brief white flash after taking damage
+        self.spike_cooldown = 0.0  # > 0 while spikes can't hurt it again
+        self.prev_rect = self.rect.copy()  # where it was last frame: which side it touched a spike from
         self.projectiles = []   # things it fired this frame; the game collects them after update()
 
     @property
@@ -106,7 +108,9 @@ class Enemy(PhysicsBody):
 
         `blockers` are the rects of the other enemies, which this one can't move into.
         """
+        self.prev_rect = self.rect.copy()
         self.hurt_timer = max(0.0, self.hurt_timer - dt)
+        self.spike_cooldown = max(0.0, self.spike_cooldown - dt)
         self.think(dt, level, player, view)
         self.apply_physics(dt, level, blockers)
 
