@@ -58,11 +58,15 @@ ZOMBIE_MEMORY = 1.5          # seconds it keeps chasing after the player leaves 
 ZOMBIE_ROOM_CHANCE = 0.7     # chance each cave room (except the start) gets a zombie
 
 # Skeleton archer
-SKELETON_SPEED = 70.0          # backing-away speed; slow enough to catch
+SKELETON_SPEED = 100.0          # backing-away speed; slow enough to catch
 SKELETON_ACCEL = 600.0
 SKELETON_KEEP_DISTANCE = 10    # tiles: backs away while on screen and the player is closer than this
 SKELETON_SHOOT_COOLDOWN = 2.0  # seconds after releasing an arrow before it starts drawing the next
+SKELETON_AIM_BUFFER = 2        # tiles: also shoots when you're this far above/below its arrow's path
 SKELETON_DRAW_TIME = 0.5       # seconds it stands still drawing the bow before release: the warning
+SKELETON_JUMP_HEIGHT = 3       # tiles: backing into a wall or enemy, it jumps backwards over it
+SKELETON_JUMP_SPEED_X = 200.0  # px/s backwards during that jump: enough to sail right over a zombie
+SKELETON_JUMP_COOLDOWN = 2.0   # seconds between backward jumps, so it isn't too hoppy
 SKELETON_ROOM_CHANCE = 0.4     # rolled separately from the zombie, so a room can get both
 ARROW_SPEED = 420.0            # px/s, level flight forever. Keep below TILE / MAX_DT (960)
 ARROW_DAMAGE = 1               # to the player or a zombie

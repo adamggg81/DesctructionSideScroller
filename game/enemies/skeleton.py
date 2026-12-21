@@ -1,4 +1,5 @@
-"""Skeleton archer: keeps its distance and shoots arrows, but never walks off a ledge."""
+"""Skeleton archer: keeps its distance and shoots arrows. It won't walk off a ledge, but
+when it backs into a wall or another enemy it jumps backwards to try to clear it."""
 
 import math
 import random
@@ -6,8 +7,9 @@ import random
 import pygame
 
 from ..settings import (
-    ARROW_HEIGHT, MAX_DT, SKELETON_ACCEL, SKELETON_DRAW_TIME, SKELETON_KEEP_DISTANCE,
-    SKELETON_SHOOT_COOLDOWN, SKELETON_SPEED, TILE,
+    ARROW_HEIGHT, GRAVITY, SKELETON_AIM_BUFFER, MAX_DT, SKELETON_ACCEL, SKELETON_DRAW_TIME, SKELETON_JUMP_COOLDOWN,
+    SKELETON_JUMP_HEIGHT, SKELETON_JUMP_SPEED_X, SKELETON_KEEP_DISTANCE, SKELETON_SHOOT_COOLDOWN,
+    SKELETON_SPEED, TILE,
 )
 from .arrow import Arrow
 from .base import Enemy, approach
@@ -18,6 +20,8 @@ SOCKET = (40, 34, 30)
 BOW = (120, 78, 40)
 STRING = (230, 230, 230)
 WHITE = (255, 255, 255)
+
+JUMP_SPEED = math.sqrt(2 * GRAVITY * SKELETON_JUMP_HEIGHT * TILE)
 
 
 class Skeleton(Enemy):
@@ -36,6 +40,12 @@ class Skeleton(Enemy):
         self.draw_timer = 0.0   # > 0 while drawing the bow; the arrow flies when it runs out
         self.sees_player = False
         self.anim = random.uniform(0, 10)
+        self.blockers = ()       # the other enemies' rects, kept from update() for looking ahead
+        self.jump_timer = 0.0    # backward jumps wait for this to run out
+        self.jump = None         # the backward jump in progress, if any
+        # Spots where a backward jump was stopped by terrain: (col, row, direction) -> the
+        # tile cells it hit. It won't jump there again while all of those cells are still solid.
+        self.failed_jumps: dict[tuple[int, int, int], set[tuple[int, int]]] = {}
 
     @property
     def drawing(self) -> bool:
@@ -45,50 +55,114 @@ class Skeleton(Enemy):
     def arrow_y(self) -> int:
         return self.rect.bottom - ARROW_HEIGHT
 
+    def update(self, dt, level, player, view, blockers=()):
+        self.blockers = blockers
+        super().update(dt, level, player, view, blockers)
+
     def think(self, dt, level, player, view):
+        self.jump_timer = max(0.0, self.jump_timer - dt)
         self.sees_player = self.rect.colliderect(view) and not player.dead
+        dx = player.rect.centerx - self.rect.centerx
+        if self.sees_player and abs(dx) > 4:
+            self.facing = 1 if dx > 0 else -1  # always faces the player, even while backing off
+        if self.jump:
+            self.follow_jump()
+            if self.jump:
+                return  # still in the air
+
         target = 0.0
         if not self.sees_player:
             self.draw_timer = 0.0  # lost sight: lower the bow
         else:
-            dx = player.rect.centerx - self.rect.centerx
-            if abs(dx) > 4:
-                self.facing = 1 if dx > 0 else -1  # always faces the player, even while backing off
             self.cooldown = max(0.0, self.cooldown - dt)
-
             if self.drawing:
                 self.draw_timer -= dt
                 if self.draw_timer <= 0:
                     self.fire()
-            elif self.cooldown <= 0 and self.lined_up(player):
+            elif self.on_ground and self.cooldown <= 0 and self.lined_up(player):
                 self.draw_timer = SKELETON_DRAW_TIME
             elif abs(dx) < SKELETON_KEEP_DISTANCE * TILE:
                 target = -self.facing * SKELETON_SPEED  # back away
 
-        # Never walk off a ledge or into a wall. A hard knockback (faster than walking) still carries it.
+        # Never walk off a ledge. Backing into a wall or an enemy, jump backwards over it.
+        # A hard knockback (faster than walking) still carries it wherever it goes.
+        backing = target != 0
         heading = (target > 0) - (target < 0) or (self.vel.x > 0) - (self.vel.x < 0)
-        if heading and abs(self.vel.x) <= SKELETON_SPEED + 1 and not self.safe_to_step(level, heading):
-            target = 0.0
-            self.vel.x = 0.0
+        if heading and abs(self.vel.x) <= SKELETON_SPEED + 1:
+            barrier = self.barrier_ahead(level, heading)
+            if barrier:
+                target = 0.0
+                self.vel.x = 0.0
+                if backing and barrier in ("wall", "enemy") and self.may_jump(level, heading, barrier):
+                    self.start_jump(heading)
+                    return
         self.vel.x = approach(self.vel.x, target, SKELETON_ACCEL * dt)
         if abs(self.vel.x) > 1:
             self.anim += dt * abs(self.vel.x) / 10
 
     def lined_up(self, player) -> bool:
-        """True if an arrow shot now would cross the player standing up. It aims at the full
-        standing body, so it still shoots at a crouching player (who can duck the arrow)."""
-        return player.rect.top <= self.arrow_y < player.rect.bottom
+        """True if an arrow shot now would cross the player standing up, give or take
+        SKELETON_AIM_BUFFER tiles above and below, so it also takes shots that miss.
+        It aims at the full standing body, so it still shoots at a crouching player."""
+        buffer = SKELETON_AIM_BUFFER * TILE
+        return player.rect.top - buffer <= self.arrow_y < player.rect.bottom + buffer
 
-    def safe_to_step(self, level, direction: int) -> bool:
-        """True if there's floor just ahead in `direction`, so moving won't drop it off an edge."""
+    def barrier_ahead(self, level, direction: int) -> str | None:
+        """What stops a step in `direction`: "wall" (terrain), "enemy", "ledge" (no floor ahead),
+        "air" (not standing on anything), or None if the way is clear."""
         if not self.on_ground:
-            return False
+            return "air"
         look = math.ceil(SKELETON_SPEED * MAX_DT) + 1  # farther than one frame's movement
         x = self.rect.right - 1 + look if direction > 0 else self.rect.left - look
         ahead = pygame.Rect(x, self.rect.top, 1, self.rect.height)
         if level.solid_rects(ahead):
-            return False  # wall
-        return level.is_solid(x // TILE, self.rect.bottom // TILE)
+            return "wall"
+        if any(b is not self.rect and ahead.colliderect(b) for b in self.blockers):
+            return "enemy"
+        if not level.is_solid(x // TILE, self.rect.bottom // TILE):
+            return "ledge"
+        return None
+
+    # ------------------------------------------------------------------ jumping
+    def jump_spot(self, direction: int) -> tuple[int, int, int]:
+        return self.rect.centerx // TILE, self.rect.bottom // TILE, direction
+
+    def may_jump(self, level, direction: int, barrier: str) -> bool:
+        """Jump unless on cooldown, or terrain already stopped a jump from this spot. That
+        memory is skipped for enemies (they move), and forgotten once any tile it hit is gone."""
+        if self.jump_timer > 0:
+            return False
+        if barrier == "enemy":
+            return True
+        spot = self.jump_spot(direction)
+        cells = self.failed_jumps.get(spot)
+        if cells is None:
+            return True
+        if all(level.is_solid(col, row) for col, row in cells):
+            return False
+        del self.failed_jumps[spot]  # some of what blocked it was destroyed: worth another try
+        return True
+
+    def start_jump(self, direction: int):
+        self.jump = {"dir": direction, "start_x": self.rect.centerx, "spot": self.jump_spot(direction),
+                     "cells": set(), "hit_enemy": False}
+        self.jump_timer = SKELETON_JUMP_COOLDOWN
+        self.draw_timer = 0.0
+        self.vel.update(direction * SKELETON_JUMP_SPEED_X, -JUMP_SPEED)
+
+    def follow_jump(self):
+        """Called each frame in the air: note what the last move bumped into, keep drifting
+        backwards, and on landing decide whether the jump got past the barrier."""
+        jump = self.jump
+        jump["cells"].update((r.x // TILE, r.y // TILE) for r in self.terrain_hits)
+        jump["hit_enemy"] |= self.hit_blocker
+        if not (self.on_ground and self.vel.y >= 0):
+            self.vel.x = jump["dir"] * SKELETON_JUMP_SPEED_X  # sideways bumps zero vel.x; keep pushing
+            return
+        self.jump = None
+        moved = (self.rect.centerx - jump["start_x"]) * jump["dir"]
+        if moved < TILE / 2 and jump["cells"] and not jump["hit_enemy"]:
+            self.failed_jumps[jump["spot"]] = jump["cells"]
 
     def fire(self):
         self.draw_timer = 0.0

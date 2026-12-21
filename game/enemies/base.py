@@ -23,10 +23,15 @@ class PhysicsBody:
         self.vel.y = min(self.vel.y + GRAVITY * dt, MAX_FALL_SPEED)
 
         self.hit_wall = False
+        self.terrain_hits = []    # tile rects bumped sideways or overhead this frame (not the floor)
+        self.hit_blocker = False  # True if another enemy stopped it this frame
         before = self.rect.copy()
         self.pos.x += self.vel.x * dt
         self.rect.x = round(self.pos.x)
-        hits = level.solid_rects(self.rect) + self._newly_touching(before, blockers)
+        solid, bodies = level.solid_rects(self.rect), self._newly_touching(before, blockers)
+        self.terrain_hits += solid
+        self.hit_blocker |= bool(bodies)
+        hits = solid + bodies
         if hits:
             if self.vel.x > 0:
                 self.rect.right = min(h.left for h in hits)
@@ -39,7 +44,11 @@ class PhysicsBody:
         before = self.rect.copy()
         self.pos.y += self.vel.y * dt
         self.rect.y = round(self.pos.y)
-        hits = level.solid_rects(self.rect) + self._newly_touching(before, blockers)
+        solid, bodies = level.solid_rects(self.rect), self._newly_touching(before, blockers)
+        if self.vel.y < 0:
+            self.terrain_hits += solid
+            self.hit_blocker |= bool(bodies)
+        hits = solid + bodies
         if hits:
             if self.vel.y > 0:
                 self.rect.bottom = min(h.top for h in hits)
