@@ -2,12 +2,15 @@
 
 import pygame
 
+from .cat_sprite import MARGIN, TOP_MARGIN, draw_cat
 from .settings import (
     AIR_ACCEL, ALIGN_ASSIST, COYOTE_TIME, FRICTION, GRAVITY, GROUND_ACCEL,
     HURT_KNOCKBACK, HURT_STUN_TIME, INVULNERABLE_TIME, JUMP_BUFFER, JUMP_CUT,
-    JUMP_SPEED, MAX_FALL_SPEED, PLAYER_COLOR, PLAYER_H_TILES, PLAYER_MAX_HEALTH,
+    JUMP_SPEED, MAX_FALL_SPEED, PLAYER_H_TILES, PLAYER_MAX_HEALTH,
     PLAYER_W_TILES, RUN_SPEED, STOMP_BOUNCE, STRIKE_SHOW_TIME, TILE,
 )
+
+STRIDE_LENGTH = 11.0  # px of travel per radian of walk cycle (sets leg speed)
 
 DIRECTIONS = {
     "left": pygame.Vector2(-1, 0),
@@ -46,6 +49,8 @@ class Player:
         self.invulnerable = 0.0
         self.stun = 0.0
         self.prev_bottom = self.rect.bottom  # used to tell a stomp from a side hit
+        self.anim_time = 0.0
+        self.walk_phase = 0.0
 
     @property
     def dead(self) -> bool:
@@ -106,6 +111,16 @@ class Player:
         self._move_y(self.vel.y * dt, level)
         self.on_ground = bool(level.solid_rects(self.rect.move(0, 1)))
         self.strike_timer = max(0.0, self.strike_timer - dt)
+
+        self.anim_time += dt
+        if self.walking:
+            self.walk_phase += abs(self.vel.x) * dt / STRIDE_LENGTH
+        else:
+            self.walk_phase = 0.0
+
+    @property
+    def walking(self) -> bool:
+        return self.on_ground and abs(self.vel.x) > 20
 
     def _move_x(self, dx: float, level):
         self.pos.x += dx
@@ -187,11 +202,12 @@ class Player:
         if self.invulnerable > 0 and int(self.invulnerable * 15) % 2:
             return  # flicker while invulnerable
         r = self.rect.move(-int(offset.x), -int(offset.y))
-        body = r.inflate(-4, -2)
-        pygame.draw.rect(surface, PLAYER_COLOR, body, border_radius=7)
-        pygame.draw.rect(surface, (30, 90, 130), body, 2, border_radius=7)
-        visor_x = r.centerx - 7 + self.facing * 4
-        pygame.draw.rect(surface, (20, 30, 50), (visor_x, r.y + 10, 14, 8), border_radius=3)
+        striking = self.strike_dir if self.strike_timer > 0 else None
+        sprite = draw_cat(self.walk_phase, self.walking, not self.on_ground, self.vel.y < 0,
+                          self.anim_time, striking)
+        if self.facing < 0:
+            sprite = pygame.transform.flip(sprite, True, False)
+        surface.blit(sprite, (r.x - MARGIN, r.y - TOP_MARGIN))
 
         if self.strike_timer > 0:
             d = DIRECTIONS[self.strike_dir]
