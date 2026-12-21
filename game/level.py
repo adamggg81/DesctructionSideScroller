@@ -28,6 +28,7 @@ TILE_TYPES = {
 TUNNEL_HEIGHT = 4      # side tunnels: room for a 2-tall player to hop 1-tile steps
 STAIR_RISE = 2         # each staircase step is one full jump high
 STAIR_HEADROOM = 5     # open rows above each step: 2 (player) + 2 (jump) + 1 spare
+EXIT_W, EXIT_H = 2, 3  # exit door size, in tiles (wide, tall)
 
 
 class Level:
@@ -176,6 +177,31 @@ class Level:
         g[floor][spawn_col] = DIRT
         g[floor - 1][spawn_col] = g[floor - 2][spawn_col] = EMPTY
         self.spawn = pygame.Vector2(spawn_col * TILE, (floor - 2) * TILE)
+
+        self.exit_cell = self._place_exit(rng, nodes, nodes[(0, 0)])
+
+    def _place_exit(self, rng, nodes, start) -> tuple[int, int]:
+        """Pick a room among the farthest from the start and stand a door on its floor.
+
+        Returns the door's top-left cell. The door is EXIT_W x EXIT_H cells with open space in
+        front of it, and stands on metal so its floor can never be broken.
+        """
+        sx, sf = start
+        far = sorted(nodes.values(), key=lambda n: (n[0] - sx) ** 2 + (n[1] - sf) ** 2, reverse=True)
+        x, floor = rng.choice(far[:max(1, len(far) // 4)])
+
+        def fits(col):
+            return all(self.is_solid(col + dc, floor) and
+                       not any(self.is_solid(col + dc, floor - k) for k in range(1, EXIT_H + 1))
+                       for dc in range(EXIT_W))
+
+        cols = sorted(range(x - 4, x + 4), key=lambda c: abs(c - x))
+        col = next((c for c in cols if fits(c)), x)
+        for dc in range(EXIT_W):  # make sure it fits even if carving left the room ragged
+            self.grid[floor][col + dc] = METAL
+            for k in range(1, EXIT_H + 1):
+                self._carve(col + dc, floor - k)
+        return col, floor - EXIT_H
 
     def _carve(self, col: int, row: int):
         if 1 <= col < self.cols - 1 and 1 <= row < self.rows - 1:

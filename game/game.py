@@ -6,15 +6,17 @@ import pygame
 
 from .camera import Camera
 from .effects import Effects
+from .exit_door import ExitDoor
 from .enemies import Corpse, Enemy, Zombie
 from .level import EMPTY, TILE_TYPES, Level
 from .player import DIRECTIONS, Player
 from .settings import (
-    CORPSE_BLAST_DAMAGE, CORPSE_BLAST_KNOCKBACK, CORPSE_BLAST_RADIUS, FPS, MAX_DT, PLAYER_MAX_HEALTH, SCREEN_HEIGHT,
-    SCREEN_WIDTH, STOMP_TOLERANCE, STRIKE_COOLDOWN, TEXT_COLOR, TILE, TITLE, ZOMBIE_ROOM_CHANCE,
+    CORPSE_BLAST_DAMAGE, CORPSE_BLAST_KNOCKBACK, CORPSE_BLAST_RADIUS, EXIT_COLOR, FPS, MAX_DT, PLAYER_MAX_HEALTH,
+    SCREEN_HEIGHT, SCREEN_WIDTH, STOMP_TOLERANCE, STRIKE_COOLDOWN, TEXT_COLOR, TILE, TITLE, ZOMBIE_ROOM_CHANCE,
 )
 
 JUMP_KEYS = (pygame.K_SPACE, pygame.K_w)
+EXIT_KEYS = (pygame.K_w, pygame.K_UP)
 
 
 class Game:
@@ -32,6 +34,8 @@ class Game:
     def new_level(self, seed: int | None = None):
         self.level = Level(seed)
         self.player = Player(self.level.spawn)
+        self.exit_door = ExitDoor(self.level.exit_cell)
+        self.won = False
         self.camera = Camera(self.level.pixel_width, self.level.pixel_height)
         self.camera.snap_to(self.player.rect)
         self.effects = Effects()
@@ -75,12 +79,18 @@ class Game:
                     self.new_level()
                 elif event.key == pygame.K_g:
                     self.show_grid = not self.show_grid
+                elif self.won:
+                    continue
+                elif event.key in EXIT_KEYS and not self.player.dead and self.exit_door.contains(self.player.rect):
+                    self.won = True
                 elif event.key in JUMP_KEYS:
                     self.player.press_jump()
             elif event.type == pygame.KEYUP and event.key in JUMP_KEYS:
                 self.player.release_jump()
 
     def update(self, dt: float):
+        if self.won:
+            return
         keys = pygame.key.get_pressed()
         move = (keys[pygame.K_d] or keys[pygame.K_RIGHT]) - (keys[pygame.K_a] or keys[pygame.K_LEFT])
         crouch = keys[pygame.K_LSHIFT] or keys[pygame.K_RSHIFT]
@@ -203,6 +213,7 @@ class Game:
         offset = self.camera.offset
         self.screen.fill((0, 0, 0))
         self.level.draw(self.screen, offset, self.show_grid)
+        self.exit_door.draw(self.screen, offset)
         view = self.screen.get_rect().move(int(offset.x), int(offset.y)).inflate(TILE * 2, TILE * 2)
         for body in [*self.corpses, *self.enemies]:
             if body.rect.colliderect(view):
@@ -218,22 +229,38 @@ class Game:
         lines = [
             f"Tiles destroyed: {self.tiles_destroyed}   Enemies defeated: {self.enemies_defeated}",
             f"Tile pos: {col}, {row}   Seed: {self.level.seed}",
+            self._exit_hint(),
         ]
         for i, text in enumerate(lines):
             self._text(text, (10, 42 + i * 20))
-        self._text("A/D move   W/SPACE jump   SHIFT crouch   J or click: strike (hold W/S for up/down)   G grid   R new level",
+        self._text("A/D move  W/SPACE jump  SHIFT crouch  W/UP at door: exit  J/click: strike (hold W/S: up/down)  G grid  R new level",
                    (10, SCREEN_HEIGHT - 24), alpha=170)
         fps = f"{self.clock.get_fps():.0f} FPS"
         self._text(fps, (SCREEN_WIDTH - 10 - self.font.size(fps)[0], 8))
 
-        if self.player.dead:
-            overlay = pygame.Surface((SCREEN_WIDTH, SCREEN_HEIGHT), pygame.SRCALPHA)
-            overlay.fill((0, 0, 0, 150))
-            self.screen.blit(overlay, (0, 0))
-            title = self.big_font.render("YOU DIED", True, (230, 70, 70))
-            self.screen.blit(title, title.get_rect(center=(SCREEN_WIDTH / 2, SCREEN_HEIGHT / 2 - 20)))
-            sub = "Press R for a new level"
-            self._text(sub, (SCREEN_WIDTH / 2 - self.font.size(sub)[0] / 2, SCREEN_HEIGHT / 2 + 25))
+        if self.won:
+            self._banner("LEVEL COMPLETE", EXIT_COLOR)
+        elif self.player.dead:
+            self._banner("YOU DIED", (230, 70, 70))
+
+    def _banner(self, text: str, color):
+        overlay = pygame.Surface((SCREEN_WIDTH, SCREEN_HEIGHT), pygame.SRCALPHA)
+        overlay.fill((0, 0, 0, 150))
+        self.screen.blit(overlay, (0, 0))
+        title = self.big_font.render(text, True, color)
+        self.screen.blit(title, title.get_rect(center=(SCREEN_WIDTH / 2, SCREEN_HEIGHT / 2 - 20)))
+        sub = "Press R for a new level"
+        self._text(sub, (SCREEN_WIDTH / 2 - self.font.size(sub)[0] / 2, SCREEN_HEIGHT / 2 + 25))
+
+    def _exit_hint(self) -> str:
+        """Debug: where the exit door is, and how far from the player (feet level to door floor)."""
+        door, me = self.exit_door.rect, self.player.rect
+        dx = round((door.centerx - me.centerx) / TILE)
+        dy = round((door.bottom - me.bottom) / TILE)
+        across = f"{abs(dx)} {'right' if dx > 0 else 'left'}" if dx else "here"
+        down = f"{abs(dy)} {'down' if dy > 0 else 'up'}" if dy else "level"
+        col, row = door.left // TILE, door.top // TILE
+        return f"Exit door: {col}, {row}   ({across}, {down})"
 
     def _heart(self, center, filled: bool):
         x, y = center
