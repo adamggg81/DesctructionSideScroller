@@ -8,7 +8,7 @@ from .cat_sprite import CROUCH_DROP, MARGIN, TOP_MARGIN, draw_cat
 from .settings import (
     AIR_ACCEL, ALIGN_ASSIST, CLIMB_SPEED, COYOTE_TIME, LADDER_REGRAB_DELAY, FRICTION, GRAVITY, GROUND_ACCEL,
     HURT_KNOCKBACK, HURT_STUN_TIME, INVULNERABLE_TIME, JUMP_BUFFER, JUMP_CUT,
-    JUMP_SPEED, MAX_FALL_SPEED, PLAYER_H_TILES, PLAYER_MAX_HEALTH,
+    JUMP_SPEED, MAX_FALL_SPEED, PLAYER_CROUCH_HEIGHT, PLAYER_H_TILES, PLAYER_MAX_HEALTH,
     PLAYER_W_TILES, RUN_SPEED, STOMP_BOUNCE, STRIKE_SHOW_TIME, TILE,
 )
 
@@ -69,6 +69,17 @@ class Player:
     @property
     def dead(self) -> bool:
         return self.health <= 0
+
+    @property
+    def hurtbox(self) -> pygame.Rect:
+        """The area that takes damage. Crouching lowers its top so arrows fly over;
+        terrain collision always uses the full 1x2-tile self.rect."""
+        if not self.crouching:
+            return self.rect
+        box = self.rect.copy()
+        box.height = PLAYER_CROUCH_HEIGHT
+        box.bottom = self.rect.bottom
+        return box
 
     def hurt(self, amount: int, from_x: float) -> bool:
         """Take damage unless still flashing from the last hit. Returns True if it landed."""

@@ -143,7 +143,12 @@ def draw_cat(walk_phase: float, walking: bool, airborne: bool, rising: bool,
     pygame.draw.rect(s, HAT_BAND, (ox + 5, 13 + bob, 24, 3))                  # band
     pygame.draw.ellipse(s, HAT_SHADE, (ox - 3, 14 + bob, 40, 7))              # brim
     pygame.draw.ellipse(s, OUTLINE, (ox - 3, 14 + bob, 40, 7), 1)
-    pygame.draw.polygon(s, ORANGE_DARK, [(ox + 7, 9 + bob), (ox + 8, -1 + bob), (ox + 14, 6 + bob)])
-    pygame.draw.polygon(s, ORANGE, [(ox + 20, 6 + bob), (ox + 25, -3 + bob), (ox + 28, 9 + bob)])
-    pygame.draw.polygon(s, PINK, [(ox + 22, 6 + bob), (ox + 25, 0 + bob), (ox + 26, 7 + bob)])
+    if crouching:  # ears pinned back flat, so nothing pokes up into an arrow's path
+        pygame.draw.polygon(s, ORANGE_DARK, [(ox + 6, 10 + bob), (ox + 0, 6 + bob), (ox + 12, 8 + bob)])
+        pygame.draw.polygon(s, ORANGE, [(ox + 19, 9 + bob), (ox + 15, 5 + bob), (ox + 27, 8 + bob)])
+        pygame.draw.polygon(s, PINK, [(ox + 20, 8 + bob), (ox + 18, 6 + bob), (ox + 24, 8 + bob)])
+    else:
+        pygame.draw.polygon(s, ORANGE_DARK, [(ox + 7, 9 + bob), (ox + 8, -1 + bob), (ox + 14, 6 + bob)])
+        pygame.draw.polygon(s, ORANGE, [(ox + 20, 6 + bob), (ox + 25, -3 + bob), (ox + 28, 9 + bob)])
+        pygame.draw.polygon(s, PINK, [(ox + 22, 6 + bob), (ox + 25, 0 + bob), (ox + 26, 7 + bob)])
     return s

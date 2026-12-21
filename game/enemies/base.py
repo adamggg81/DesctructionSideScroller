@@ -64,6 +64,7 @@ class Enemy(PhysicsBody):
     MAX_HEALTH = 1
     CONTACT_DAMAGE = 1      # damage dealt to the player on touch
     STOMPABLE = True        # can be defeated by landing on its head
+    HIT_BY_ARROWS = True    # skeleton arrows damage it (False: they fly straight through)
     COLOR = (200, 60, 60)   # used for the death burst
 
     def __init__(self, pos: pygame.Vector2):
@@ -77,6 +78,7 @@ class Enemy(PhysicsBody):
         self.on_ground = False
         self.hit_wall = False   # set when horizontal movement was blocked this frame
         self.hurt_timer = 0.0   # brief white flash after taking damage
+        self.projectiles = []   # things it fired this frame; the game collects them after update()
 
     @property
     def center(self) -> pygame.Vector2:

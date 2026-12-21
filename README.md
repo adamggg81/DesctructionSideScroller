@@ -21,7 +21,7 @@ pygame-ce is used because the original `pygame` package has no build for Python 
 
 - **A / D** or arrow keys: move
 - **Space**: jump (hold for a higher jump, up to 2 tiles)
-- **Shift**: crouch (only on the ground; you can turn around but not walk)
+- **Shift**: crouch (only on the ground; you can turn around but not walk). Crouching lowers your hitbox from 64px to 48px (`PLAYER_CROUCH_HEIGHT`), low enough to duck under skeleton arrows
 - **J** or **left mouse**: swing the sword top-to-bottom in the direction you face. It reaches both tiles beside you but breaks only one per swing: the upper one first, then the lower. Crouching flips that to lower first. Hold **W** to strike up or **S** to strike down
 - **Right mouse**: place a ladder (see below)
 - **W / Up** while standing in the yellow exit door: win the level
@@ -47,6 +47,9 @@ For debugging, the HUD shows the door's tile position (its top-left cell) and ho
 
 - You have 5 hearts. Touching an enemy costs 1 heart, knocks you back, and makes you invulnerable for 1 second.
 - **Zombie** (1 HP): slower than you. It chases you while it's on your screen and keeps chasing for 1.5s after it leaves, walking straight off ledges to get to you. Defeat it by landing on its head (you bounce off) or with a sword strike. A defeated zombie crumples to the floor, flashes 3 times (every 0.5s), then explodes. The blast covers the 3x3 cells around where its body lies (set `CORPSE_BLAST_RADIUS` in `game/settings.py` to 2 for 5x5, and so on): it breaks every destructible tile there (including the floor under it), and costs 1 heart to you or any enemy caught in it. Enemies killed by a blast leave their own exploding bodies, so blasts can chain.
+- **Skeleton** (1 HP): an archer that keeps its distance. While it's on your screen it always faces you, and if you're within 10 tiles (`SKELETON_KEEP_DISTANCE`) it backs away, slower than you can run. It never walks off a ledge or into a wall, so you can corner it. When you're level with its bow it stops, draws for 0.5s (`SKELETON_DRAW_TIME`, your warning), and fires. After each shot it waits 2s (`SKELETON_SHOOT_COOLDOWN`) before drawing again. It aims at your standing height, so crouching ducks the arrow. Defeat it with a stomp or a strike; it bursts into bone fragments instead of leaving an exploding body.
+- **Arrows** fly level forever and stop at the first thing they hit: you lose 1 heart, a zombie takes 1 damage, and a tile breaks (metal throws sparks instead). Arrows pass through skeletons. A skeleton keeps shooting while you're behind a wall, so it can dig its way through to you. Tuning: `ARROW_SPEED`, `ARROW_DAMAGE`, `ARROW_HEIGHT`.
+- Each room other than the start rolls separately for a zombie (70%) and a skeleton (40%, `SKELETON_ROOM_CHANCE`), so a room can have both.
 - Enemies are solid to each other: they can't walk through one another, and one that falls onto another lands on its head.
 - All enemies inherit from `Enemy` in `game/enemies/base.py`, which handles health, position, velocity, gravity and tile collision. A new enemy only needs its own `think()` (AI) and `draw()`.
 

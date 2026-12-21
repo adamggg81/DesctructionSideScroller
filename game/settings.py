@@ -47,6 +47,8 @@ HURT_STUN_TIME = 0.25        # input ignored briefly so the knockback reads
 HURT_KNOCKBACK = (280.0, 380.0)
 STOMP_BOUNCE = 520.0         # upward speed after landing on an enemy's head
 STOMP_TOLERANCE = 12         # px: feet may be this far below the head and still count
+PLAYER_CROUCH_HEIGHT = 48    # px: hitbox height while crouching (standing is 64). Must stay below
+                             # ARROW_HEIGHT to duck arrows. The sprite sinks 16px (cat_sprite.CROUCH_DROP).
 
 # ---------------------------------------------------------------------- enemies
 ZOMBIE_SPEED = 85.0          # player runs at RUN_SPEED (220)
@@ -54,6 +56,17 @@ ZOMBIE_WANDER_SPEED = 30.0
 ZOMBIE_ACCEL = 600.0
 ZOMBIE_MEMORY = 1.5          # seconds it keeps chasing after the player leaves the screen
 ZOMBIE_ROOM_CHANCE = 0.7     # chance each cave room (except the start) gets a zombie
+
+# Skeleton archer
+SKELETON_SPEED = 70.0          # backing-away speed; slow enough to catch
+SKELETON_ACCEL = 600.0
+SKELETON_KEEP_DISTANCE = 10    # tiles: backs away while on screen and the player is closer than this
+SKELETON_SHOOT_COOLDOWN = 2.0  # seconds after releasing an arrow before it starts drawing the next
+SKELETON_DRAW_TIME = 0.5       # seconds it stands still drawing the bow before release: the warning
+SKELETON_ROOM_CHANCE = 0.4     # rolled separately from the zombie, so a room can get both
+ARROW_SPEED = 420.0            # px/s, level flight forever. Keep below TILE / MAX_DT (960)
+ARROW_DAMAGE = 1               # to the player or a zombie
+ARROW_HEIGHT = 56              # px above the skeleton's feet: hits a standing player, clears a crouching one
 
 # Bodies left behind by defeated enemies: crumple, flash, then explode
 CORPSE_CRUMPLE_TIME = 0.3    # seconds of the slump-to-the-floor animation

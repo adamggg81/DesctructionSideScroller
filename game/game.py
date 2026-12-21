@@ -8,12 +8,12 @@ from .camera import Camera
 from .effects import Effects
 from .exit_door import ExitDoor
 from .ladder import Ladder
-from .enemies import Corpse, Enemy, Zombie
+from .enemies import Arrow, Corpse, Enemy, Skeleton, Zombie
 from .level import EMPTY, TILE_TYPES, Level
 from .player import DIRECTIONS, Player
 from .settings import (
-    CORPSE_BLAST_DAMAGE, CORPSE_BLAST_KNOCKBACK, CORPSE_BLAST_RADIUS, EXIT_COLOR, FPS, LADDER_START_COUNT, MAX_DT, PLAYER_MAX_HEALTH,
-    SCREEN_HEIGHT, SCREEN_WIDTH, STOMP_TOLERANCE, STRIKE_COOLDOWN, TEXT_COLOR, TILE, TITLE, ZOMBIE_ROOM_CHANCE,
+    ARROW_DAMAGE, CORPSE_BLAST_DAMAGE, CORPSE_BLAST_KNOCKBACK, CORPSE_BLAST_RADIUS, EXIT_COLOR, FPS, LADDER_START_COUNT, MAX_DT, PLAYER_MAX_HEALTH,
+    SCREEN_HEIGHT, SCREEN_WIDTH, SKELETON_ROOM_CHANCE, STOMP_TOLERANCE, STRIKE_COOLDOWN, TEXT_COLOR, TILE, TITLE, ZOMBIE_ROOM_CHANCE,
 )
 
 JUMP_KEYS = (pygame.K_SPACE,)
@@ -47,18 +47,22 @@ class Game:
         self.enemies_defeated = 0
         self.enemies: list[Enemy] = self.spawn_enemies()
         self.corpses: list[Corpse] = []
+        self.arrows: list[Arrow] = []
 
     def spawn_enemies(self) -> list[Enemy]:
-        """Put zombies on the floors of cave rooms, away from the player's start."""
+        """Put zombies and skeletons on the floors of cave rooms, away from the player's start.
+
+        Each is rolled separately, so a room can have a zombie, a skeleton, both or neither.
+        """
         rng = random.Random(self.level.seed)
         enemies = []
         for x, floor in self.level.rooms[1:]:  # rooms[0] is where the player starts
-            if rng.random() > ZOMBIE_ROOM_CHANCE:
-                continue
             spots = [c for c in range(x - 4, x + 5) if self.level.can_stand(c, floor)]
-            if spots:
-                col = rng.choice(spots)
-                enemies.append(Zombie(pygame.Vector2(col * TILE, (floor - 2) * TILE)))
+            for kind, chance in ((Zombie, ZOMBIE_ROOM_CHANCE), (Skeleton, SKELETON_ROOM_CHANCE)):
+                if spots and rng.random() < chance:
+                    col = rng.choice(spots)
+                    spots.remove(col)
+                    enemies.append(kind(pygame.Vector2(col * TILE, (floor - 2) * TILE)))
         return enemies
 
     # ------------------------------------------------------------------- loop
@@ -108,7 +112,10 @@ class Game:
         blockers = [e.rect for e in self.enemies if e.alive]
         for enemy in self.enemies:
             enemy.update(dt, self.level, self.player, view, blockers)
+            self.arrows += enemy.projectiles
+            enemy.projectiles.clear()
         self.check_enemy_contact()
+        self.update_arrows(dt)
         for corpse in self.corpses:
             if corpse.update(dt, self.level):
                 self.explode(corpse)
@@ -149,7 +156,7 @@ class Game:
         if player.dead:
             return
         for enemy in self.enemies:
-            if not enemy.alive or not player.rect.colliderect(enemy.rect):
+            if not enemy.alive or not player.hurtbox.colliderect(enemy.rect):
                 continue
             falling_onto = player.vel.y > 0 and player.prev_bottom <= enemy.rect.top + STOMP_TOLERANCE
             if enemy.STOMPABLE and falling_onto:
@@ -158,6 +165,38 @@ class Game:
                 self.camera.add_shake(3)
             elif player.hurt(enemy.CONTACT_DAMAGE, enemy.rect.centerx):
                 self.camera.add_shake(6)
+
+    def update_arrows(self, dt: float):
+        """Arrows fly level until they hit an enemy, the player or a tile, and stop at the first.
+        A destructible tile breaks; metal throws sparks."""
+        player = self.player
+        for arrow in self.arrows:
+            arrow.update(dt)
+            hit = next((e for e in self.enemies
+                        if e.alive and e.HIT_BY_ARROWS and arrow.rect.colliderect(e.rect)), None)
+            if hit:
+                hit.take_damage(ARROW_DAMAGE)
+                hit.vel.x += arrow.dir * 120
+                arrow.alive = False
+                continue
+            if not player.dead and arrow.rect.colliderect(player.hurtbox):
+                # Knocked back the way the arrow was flying. Absorbed even while invulnerable.
+                if player.hurt(ARROW_DAMAGE, player.rect.centerx - arrow.dir):
+                    self.camera.add_shake(5)
+                arrow.alive = False
+                continue
+            col, row = arrow.tip_cell
+            tile = self.level.get(col, row)  # outside the level reads as metal
+            if tile != EMPTY:
+                center = pygame.Vector2(self.level.cell_rect(col, row).center)
+                if TILE_TYPES[tile].destructible:
+                    self.level.set(col, row, EMPTY)
+                    self.effects.debris(center, TILE_TYPES[tile].color, 8)
+                    self.tiles_destroyed += 1
+                else:
+                    self.effects.sparks(pygame.Vector2(arrow.tip), pygame.Vector2(arrow.dir, 0))
+                arrow.alive = False
+        self.arrows = [a for a in self.arrows if a.alive]
 
     def remove_defeated(self):
         for enemy in self.enemies:
@@ -188,7 +227,7 @@ class Game:
         self.effects.explosion(center, TILE * (r + 0.5))
         self.camera.add_shake(6 + 2 * r)
 
-        if self.player.rect.colliderect(blast):
+        if self.player.hurtbox.colliderect(blast):
             self.player.hurt(CORPSE_BLAST_DAMAGE, center.x)
         for enemy in self.enemies:
             if enemy.alive and enemy.rect.colliderect(blast):
@@ -240,6 +279,9 @@ class Game:
         for body in [*self.corpses, *self.enemies]:
             if body.rect.colliderect(view):
                 body.draw(self.screen, offset)
+        for arrow in self.arrows:
+            if arrow.rect.colliderect(view):
+                arrow.draw(self.screen, offset)
         self.player.draw(self.screen, offset)
         self.effects.draw(self.screen, offset)
         self._draw_hud()
