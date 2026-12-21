@@ -7,9 +7,9 @@ import random
 import pygame
 
 from ..settings import (
-    ARROW_HEIGHT, GRAVITY, SKELETON_AIM_BUFFER, MAX_DT, SKELETON_ACCEL, SKELETON_DRAW_TIME, SKELETON_JUMP_COOLDOWN,
-    SKELETON_JUMP_HEIGHT, SKELETON_JUMP_SPEED_X, SKELETON_KEEP_DISTANCE, SKELETON_SHOOT_COOLDOWN,
-    SKELETON_SPEED, TILE,
+    ARROW_HEIGHT, GRAVITY, MAX_DT, SKELETON_ACCEL, SKELETON_AIM_BUFFER, SKELETON_DRAW_TIME, SKELETON_FOLLOW_MARGIN,
+    SKELETON_JUMP_COOLDOWN, SKELETON_JUMP_HEIGHT, SKELETON_JUMP_SPEED_X, SKELETON_KEEP_DISTANCE,
+    SKELETON_LEDGE_PANIC_DISTANCE, SKELETON_SHOOT_COOLDOWN, SKELETON_SPEED, TILE,
 )
 from .arrow import Arrow
 from .base import Enemy, approach
@@ -83,22 +83,35 @@ class Skeleton(Enemy):
                 self.draw_timer = SKELETON_DRAW_TIME
             elif abs(dx) < SKELETON_KEEP_DISTANCE * TILE:
                 target = -self.facing * SKELETON_SPEED  # back away
+            elif self.near_screen_edge(view):
+                target = self.facing * SKELETON_SPEED   # follow, so the player stays in sight
 
         # Never walk off a ledge. Backing into a wall or an enemy, jump backwards over it.
+        # Following the player it never jumps: it just stops at any barrier.
         # A hard knockback (faster than walking) still carries it wherever it goes.
-        backing = target != 0
+        backing = target * self.facing < 0
         heading = (target > 0) - (target < 0) or (self.vel.x > 0) - (self.vel.x < 0)
         if heading and abs(self.vel.x) <= SKELETON_SPEED + 1:
             barrier = self.barrier_ahead(level, heading)
             if barrier:
                 target = 0.0
                 self.vel.x = 0.0
-                if backing and barrier in ("wall", "enemy") and self.may_jump(level, heading, barrier):
+                # At a ledge it holds its ground, unless the player is close: then it leaps off to flee.
+                cornered = barrier == "ledge" and abs(dx) <= SKELETON_LEDGE_PANIC_DISTANCE * TILE
+                if backing and (barrier in ("wall", "enemy") or cornered) and self.may_jump(level, heading, barrier):
                     self.start_jump(heading)
                     return
         self.vel.x = approach(self.vel.x, target, SKELETON_ACCEL * dt)
         if abs(self.vel.x) > 1:
             self.anim += dt * abs(self.vel.x) / 10
+
+    def near_screen_edge(self, view: pygame.Rect) -> bool:
+        """True if it's within SKELETON_FOLLOW_MARGIN tiles of the screen edge behind it
+        (the side away from the player), about to drop out of sight."""
+        margin = SKELETON_FOLLOW_MARGIN * TILE
+        if self.facing > 0:
+            return self.rect.left - view.left < margin
+        return view.right - self.rect.right < margin
 
     def lined_up(self, player) -> bool:
         """True if an arrow shot now would cross the player standing up, give or take
