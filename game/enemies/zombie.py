@@ -6,6 +6,12 @@ import pygame
 
 from ..settings import ZOMBIE_ACCEL, ZOMBIE_MEMORY, ZOMBIE_SPEED, ZOMBIE_WANDER_SPEED
 from .base import Enemy, approach
+from .corpse import Corpse
+
+SKIN = (96, 150, 80)
+SHIRT = (70, 70, 110)
+PANTS = (60, 50, 40)
+WHITE = (255, 255, 255)
 
 
 class Zombie(Enemy):
@@ -14,7 +20,7 @@ class Zombie(Enemy):
     MAX_HEALTH = 1
     CONTACT_DAMAGE = 1
     STOMPABLE = True
-    COLOR = (96, 150, 80)
+    COLOR = SKIN
 
     def __init__(self, pos: pygame.Vector2):
         super().__init__(pos)
@@ -56,18 +62,21 @@ class Zombie(Enemy):
         if abs(self.vel.x) > 1:
             self.anim += dt * abs(self.vel.x) / 12
 
+    def make_corpse(self):
+        return ZombieCorpse(self)
+
     def draw(self, surface, offset):
         r = self.rect.move(-int(offset.x), -int(offset.y))
         flash = self.hurt_timer > 0
-        skin = (255, 255, 255) if flash else self.COLOR
-        shirt = (255, 255, 255) if flash else (70, 70, 110)
+        skin = WHITE if flash else SKIN
+        shirt = WHITE if flash else SHIRT
         walking = abs(self.vel.x) > 1
         bob = int(self.anim) % 2 if walking else 0
 
         # Legs, shirt, head
         step = (3 if int(self.anim) % 2 else -3) if walking else 0
-        pygame.draw.rect(surface, (60, 50, 40), (r.x + 7 + step, r.bottom - 18, 7, 18))
-        pygame.draw.rect(surface, (60, 50, 40), (r.right - 14 - step, r.bottom - 18, 7, 18))
+        pygame.draw.rect(surface, PANTS, (r.x + 7 + step, r.bottom - 18, 7, 18))
+        pygame.draw.rect(surface, PANTS, (r.right - 14 - step, r.bottom - 18, 7, 18))
         pygame.draw.rect(surface, shirt, (r.x + 4, r.y + 22 + bob, r.width - 8, 26), border_radius=4)
         head = pygame.Rect(r.x + 4, r.y + 2 + bob, r.width - 8, 22)
         pygame.draw.rect(surface, skin, head, border_radius=6)
@@ -82,3 +91,39 @@ class Zombie(Enemy):
         arm_y = r.y + 26 + bob
         arm_x = r.centerx if self.facing > 0 else r.centerx - 22
         pygame.draw.rect(surface, skin, (arm_x, arm_y, 22, 6), border_radius=3)
+
+
+class ZombieCorpse(Corpse):
+    """Slumps to its knees, then lies face down on the floor, facing the way it fell."""
+
+    def draw(self, surface, offset):
+        r = self.rect.move(-int(offset.x), -int(offset.y))
+        flash = self.flashing
+        skin = WHITE if flash else SKIN
+        shirt = WHITE if flash else SHIRT
+        pants = WHITE if flash else PANTS
+        f = self.facing
+
+        if self.crumpling:
+            # Kneeling, head drooped forward, arms hanging
+            pygame.draw.rect(surface, pants, (r.x + 3, r.bottom - 10, r.width - 6, 10), border_radius=3)
+            pygame.draw.rect(surface, shirt, (r.x + 5 + f * 2, r.bottom - 30, r.width - 10, 22), border_radius=4)
+            head = pygame.Rect(0, 0, r.width - 10, 18)
+            head.midbottom = (r.centerx + f * 6, r.bottom - 26)
+            pygame.draw.rect(surface, skin, head, border_radius=6)
+            pygame.draw.rect(surface, skin, (r.centerx + f * 8 - 3, r.bottom - 26, 6, 18), border_radius=3)
+            return
+
+        # Lying flat: measure along the body from the feet (u=0) to the top of the head (u=40)
+        left = r.centerx - 20
+
+        def part(u0, u1, top, height, color, radius=3):
+            x = left + u0 if f > 0 else left + 40 - u1
+            pygame.draw.rect(surface, color, (x, r.bottom - top, u1 - u0, height), border_radius=radius)
+
+        part(0, 13, 7, 6, pants)
+        part(10, 28, 11, 11, shirt, 4)
+        part(18, 36, 4, 4, skin, 2)     # arm flopped forward along the floor
+        part(26, 40, 13, 12, skin, 5)   # head
+        if not flash:
+            part(31, 35, 8, 2, (30, 30, 30), 0)  # closed eye

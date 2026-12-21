@@ -11,7 +11,43 @@ def approach(value: float, target: float, step: float) -> float:
     return max(value - step, target)
 
 
-class Enemy:
+class PhysicsBody:
+    """Anything with a rect that falls under gravity and collides with solid tiles.
+
+    Users set self.rect, self.pos (float top-left) and self.vel.
+    """
+
+    def apply_physics(self, dt: float, level):
+        self.vel.y = min(self.vel.y + GRAVITY * dt, MAX_FALL_SPEED)
+
+        self.hit_wall = False
+        self.pos.x += self.vel.x * dt
+        self.rect.x = round(self.pos.x)
+        hits = level.solid_rects(self.rect)
+        if hits:
+            if self.vel.x > 0:
+                self.rect.right = min(h.left for h in hits)
+            elif self.vel.x < 0:
+                self.rect.left = max(h.right for h in hits)
+            self.pos.x = self.rect.x
+            self.vel.x = 0
+            self.hit_wall = True
+
+        self.pos.y += self.vel.y * dt
+        self.rect.y = round(self.pos.y)
+        hits = level.solid_rects(self.rect)
+        if hits:
+            if self.vel.y > 0:
+                self.rect.bottom = min(h.top for h in hits)
+            elif self.vel.y < 0:
+                self.rect.top = max(h.bottom for h in hits)
+            self.pos.y = self.rect.y
+            self.vel.y = 0
+
+        self.on_ground = bool(level.solid_rects(self.rect.move(0, 1)))
+
+
+class Enemy(PhysicsBody):
     # Subclasses override these
     WIDTH_TILES = 1
     HEIGHT_TILES = 2
@@ -53,34 +89,9 @@ class Enemy:
     def think(self, dt: float, level, player, view: pygame.Rect):
         """AI hook: decide where to go by setting self.vel.x (and anything else)."""
 
-    def apply_physics(self, dt: float, level):
-        self.vel.y = min(self.vel.y + GRAVITY * dt, MAX_FALL_SPEED)
-
-        self.hit_wall = False
-        self.pos.x += self.vel.x * dt
-        self.rect.x = round(self.pos.x)
-        hits = level.solid_rects(self.rect)
-        if hits:
-            if self.vel.x > 0:
-                self.rect.right = min(h.left for h in hits)
-            elif self.vel.x < 0:
-                self.rect.left = max(h.right for h in hits)
-            self.pos.x = self.rect.x
-            self.vel.x = 0
-            self.hit_wall = True
-
-        self.pos.y += self.vel.y * dt
-        self.rect.y = round(self.pos.y)
-        hits = level.solid_rects(self.rect)
-        if hits:
-            if self.vel.y > 0:
-                self.rect.bottom = min(h.top for h in hits)
-            elif self.vel.y < 0:
-                self.rect.top = max(h.bottom for h in hits)
-            self.pos.y = self.rect.y
-            self.vel.y = 0
-
-        self.on_ground = bool(level.solid_rects(self.rect.move(0, 1)))
+    def make_corpse(self):
+        """What's left behind on death: a Corpse, or None to just burst into debris."""
+        return None
 
     # ---------------------------------------------------------------- drawing
     def draw(self, surface: pygame.Surface, offset: pygame.Vector2):

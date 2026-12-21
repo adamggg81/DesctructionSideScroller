@@ -36,6 +36,17 @@ class Effects:
             color = random.choice(((255, 240, 160), (255, 200, 90), (255, 255, 255)))
             self.particles.append(Particle(point, vel, random.uniform(0.15, 0.35), color, 2))
 
+    def explosion(self, center, radius=TILE * 1.5):
+        """A burst of fire and smoke flying out in every direction."""
+        for _ in range(40):
+            vel = pygame.Vector2(random.uniform(0.3, 1.0) * radius * 8, 0).rotate(random.uniform(0, 360))
+            color = random.choice(((255, 230, 120), (255, 170, 50), (240, 90, 30), (255, 255, 220)))
+            self.particles.append(Particle(center, vel, random.uniform(0.25, 0.5), color, random.randint(4, 9)))
+        for _ in range(12):
+            vel = pygame.Vector2(random.uniform(-90, 90), random.uniform(-260, -60))
+            gray = random.randint(60, 100)
+            self.particles.append(Particle(center, vel, random.uniform(0.5, 0.9), (gray, gray, gray), random.randint(6, 10)))
+
     def update(self, dt, level):
         for p in self.particles:
             p.life -= dt

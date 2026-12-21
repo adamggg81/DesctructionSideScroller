@@ -55,6 +55,15 @@ ZOMBIE_ACCEL = 600.0
 ZOMBIE_MEMORY = 1.5          # seconds it keeps chasing after the player leaves the screen
 ZOMBIE_ROOM_CHANCE = 0.7     # chance each cave room (except the start) gets a zombie
 
+# Bodies left behind by defeated enemies: crumple, flash, then explode
+CORPSE_CRUMPLE_TIME = 0.3    # seconds of the slump-to-the-floor animation
+CORPSE_FLASHES = 3
+CORPSE_FLASH_INTERVAL = 0.5  # a flash starts every this many seconds after the body lands
+CORPSE_FLASH_TIME = 0.15     # how long each flash lasts; the blast follows the last one
+CORPSE_FRICTION = 1500.0     # a knocked-back body slides to a stop
+CORPSE_BLAST_DAMAGE = 1      # to the player and to enemies anywhere in the 3x3 blast
+CORPSE_BLAST_KNOCKBACK = 300.0  # sideways speed given to enemies caught in the blast
+
 # ---------------------------------------------------------------------- strike
 STRIKE_COOLDOWN = 0.20
 STRIKE_SHOW_TIME = 0.15   # length of the sword swing animation

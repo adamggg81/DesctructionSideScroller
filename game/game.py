@@ -6,12 +6,12 @@ import pygame
 
 from .camera import Camera
 from .effects import Effects
-from .enemies import Enemy, Zombie
+from .enemies import Corpse, Enemy, Zombie
 from .level import EMPTY, TILE_TYPES, Level
 from .player import DIRECTIONS, Player
 from .settings import (
-    FPS, MAX_DT, PLAYER_MAX_HEALTH, SCREEN_HEIGHT, SCREEN_WIDTH, STOMP_TOLERANCE,
-    STRIKE_COOLDOWN, TEXT_COLOR, TILE, TITLE, ZOMBIE_ROOM_CHANCE,
+    CORPSE_BLAST_DAMAGE, CORPSE_BLAST_KNOCKBACK, FPS, MAX_DT, PLAYER_MAX_HEALTH, SCREEN_HEIGHT,
+    SCREEN_WIDTH, STOMP_TOLERANCE, STRIKE_COOLDOWN, TEXT_COLOR, TILE, TITLE, ZOMBIE_ROOM_CHANCE,
 )
 
 JUMP_KEYS = (pygame.K_SPACE, pygame.K_w)
@@ -39,6 +39,7 @@ class Game:
         self.tiles_destroyed = 0
         self.enemies_defeated = 0
         self.enemies: list[Enemy] = self.spawn_enemies()
+        self.corpses: list[Corpse] = []
 
     def spawn_enemies(self) -> list[Enemy]:
         """Put zombies on the floors of cave rooms, away from the player's start."""
@@ -89,6 +90,10 @@ class Game:
         for enemy in self.enemies:
             enemy.update(dt, self.level, self.player, view)
         self.check_enemy_contact()
+        for corpse in self.corpses:
+            if corpse.update(dt, self.level):
+                self.explode(corpse)
+        self.corpses = [c for c in self.corpses if not c.exploded]
 
         self.strike_cooldown -= dt
         wants_strike = keys[pygame.K_j] or pygame.mouse.get_pressed()[0]
@@ -125,9 +130,38 @@ class Game:
     def remove_defeated(self):
         for enemy in self.enemies:
             if not enemy.alive:
-                self.effects.debris(enemy.center, enemy.COLOR, 18)
+                corpse = enemy.make_corpse()
+                if corpse:
+                    self.corpses.append(corpse)
+                else:
+                    self.effects.debris(enemy.center, enemy.COLOR, 18)
                 self.enemies_defeated += 1
         self.enemies = [e for e in self.enemies if e.alive]
+
+    def explode(self, corpse: Corpse):
+        """Blast the 3x3 cells around the body: break destructible tiles, hurt the player and enemies."""
+        col, row = corpse.cell
+        blast = pygame.Rect((col - 1) * TILE, (row - 1) * TILE, TILE * 3, TILE * 3)
+        center = pygame.Vector2(blast.center)
+        for dr in (-1, 0, 1):
+            for dc in (-1, 0, 1):
+                if dc == dr == 0:
+                    continue
+                tile = self.level.get(col + dc, row + dr)
+                if tile != EMPTY and TILE_TYPES[tile].destructible:
+                    self.level.set(col + dc, row + dr, EMPTY)
+                    self.effects.debris(pygame.Vector2(self.level.cell_rect(col + dc, row + dr).center),
+                                        TILE_TYPES[tile].color)
+                    self.tiles_destroyed += 1
+        self.effects.explosion(center)
+        self.camera.add_shake(8)
+
+        if self.player.rect.colliderect(blast):
+            self.player.hurt(CORPSE_BLAST_DAMAGE, center.x)
+        for enemy in self.enemies:
+            if enemy.alive and enemy.rect.colliderect(blast):
+                enemy.take_damage(CORPSE_BLAST_DAMAGE)  # a killed enemy leaves its own body: chain reactions
+                enemy.vel.x += (1 if enemy.rect.centerx >= center.x else -1) * CORPSE_BLAST_KNOCKBACK
 
     def strike(self, direction: str):
         """Hit enemies in front of the player; if there are none, break the first solid tile."""
@@ -167,9 +201,9 @@ class Game:
         self.screen.fill((0, 0, 0))
         self.level.draw(self.screen, offset, self.show_grid)
         view = self.screen.get_rect().move(int(offset.x), int(offset.y)).inflate(TILE * 2, TILE * 2)
-        for enemy in self.enemies:
-            if enemy.rect.colliderect(view):
-                enemy.draw(self.screen, offset)
+        for body in [*self.corpses, *self.enemies]:
+            if body.rect.colliderect(view):
+                body.draw(self.screen, offset)
         self.player.draw(self.screen, offset)
         self.effects.draw(self.screen, offset)
         self._draw_hud()
