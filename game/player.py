@@ -1,8 +1,10 @@
 """The player: running, jumping, grid collision and strike targeting."""
 
+import math
+
 import pygame
 
-from .cat_sprite import MARGIN, TOP_MARGIN, draw_cat
+from .cat_sprite import CROUCH_DROP, MARGIN, TOP_MARGIN, draw_cat
 from .settings import (
     AIR_ACCEL, ALIGN_ASSIST, COYOTE_TIME, FRICTION, GRAVITY, GROUND_ACCEL,
     HURT_KNOCKBACK, HURT_STUN_TIME, INVULNERABLE_TIME, JUMP_BUFFER, JUMP_CUT,
@@ -11,6 +13,15 @@ from .settings import (
 )
 
 STRIDE_LENGTH = 11.0  # px of travel per radian of walk cycle (sets leg speed)
+
+# Sword sweeps, in degrees for a right-facing player (0 = forward, 90 = up).
+# Mirrored automatically when facing left. Every swing travels top-to-bottom.
+SWEEPS = {
+    "forward": (75.0, -75.0),   # overhead down to low in front
+    "up": (165.0, 15.0),        # over the head from behind to in front
+    "down": (-15.0, -165.0),    # under the feet from in front to behind
+}
+SHOULDER = (18, 33)  # sword pivot relative to the hitbox's top-left (facing right)
 
 DIRECTIONS = {
     "left": pygame.Vector2(-1, 0),
@@ -45,6 +56,7 @@ class Player:
         self.move = 0
         self.strike_dir = "right"
         self.strike_timer = 0.0
+        self.crouching = False
         self.health = PLAYER_MAX_HEALTH
         self.invulnerable = 0.0
         self.stun = 0.0
@@ -82,13 +94,20 @@ class Player:
             self.vel.y *= JUMP_CUT
 
     # ----------------------------------------------------------------- update
-    def update(self, dt: float, move: int, level):
+    def update(self, dt: float, move: int, level, crouch: bool = False):
         self.prev_bottom = self.rect.bottom
         self.invulnerable = max(0.0, self.invulnerable - dt)
         self.stun = max(0.0, self.stun - dt)
         if self.stun > 0 or self.dead:
             move = 0
+            crouch = False
             self.jump_buffer = 0.0
+        # Crouching only works on the ground. You can turn around but not walk.
+        self.crouching = crouch and self.on_ground
+        if self.crouching:
+            if move:
+                self.facing = move
+            move = 0
         self.move = move
         if self.stun > 0:
             pass  # let the knockback carry us
@@ -104,6 +123,7 @@ class Player:
         if self.jump_buffer > 0 and self.coyote > 0:
             self.vel.y = -JUMP_SPEED
             self.jump_buffer = self.coyote = 0.0
+            self.crouching = False
 
         self.vel.y = min(self.vel.y + GRAVITY * dt, MAX_FALL_SPEED)
 
@@ -176,42 +196,93 @@ class Player:
         self.strike_timer = STRIKE_SHOW_TIME
 
     def strike_hitbox(self, direction: str) -> pygame.Rect:
-        """The one-tile-deep area in front of the player that a strike hits enemies in."""
+        """The one-tile-deep area a strike hits enemies in (the player's full height sideways)."""
         r = self.rect
-        if direction == "left":
-            return pygame.Rect(r.left - TILE, r.top, TILE, r.height)
-        if direction == "right":
-            return pygame.Rect(r.right, r.top, TILE, r.height)
+        if direction in ("left", "right"):
+            x = r.right if direction == "right" else r.left - TILE
+            return pygame.Rect(x, r.top, TILE, r.height)
         if direction == "up":
             return pygame.Rect(r.left, r.top - TILE, r.width, TILE)
         return pygame.Rect(r.left, r.bottom, r.width, TILE)
 
     def strike_targets(self, direction: str) -> list[tuple[int, int]]:
-        """Grid cells a strike checks, in priority order. The first solid one is hit."""
+        """Grid cells a strike checks, in priority order. Only the first solid one is hit.
+
+        Sideways strikes reach every tile beside the body but always hit the upper one
+        first, so one swing breaks exactly one tile and you know which. Crouching flips
+        the order to hit the lower tile first.
+        """
         r = self.rect
         if direction == "up":
             return [(r.centerx // TILE, r.top // TILE - 1)]
         if direction == "down":
             return [(r.centerx // TILE, (r.bottom - 1) // TILE + 1)]
         col = (r.right - 1) // TILE + 1 if direction == "right" else r.left // TILE - 1
-        # Lowest row first, so two strikes clear a 2-high walkway
-        return [(col, row) for row in range((r.bottom - 1) // TILE, r.top // TILE - 1, -1)]
+        rows = list(range(r.top // TILE, (r.bottom - 1) // TILE + 1))  # top to bottom
+        if self.crouching:
+            rows.reverse()
+        return [(col, row) for row in rows]
+
+    # Sword sweep geometry (shared by the sword drawing and the slash effect)
+    def sweep_angles(self, direction: str) -> tuple[float, float]:
+        """Start and end angle of the swing in world space, in degrees (0 = right, 90 = up)."""
+        start, end = SWEEPS["forward" if direction in ("left", "right") else direction]
+        if self.facing < 0:
+            start, end = 180.0 - start, 180.0 - end
+        return start, end
+
+    def sweep_progress(self) -> float:
+        """0 at the start of the swing, 1 at the end (eased so it starts fast)."""
+        t = 1.0 - self.strike_timer / STRIKE_SHOW_TIME
+        return 1.0 - (1.0 - t) ** 2
+
+    def sword_pivot(self) -> pygame.Vector2:
+        x = SHOULDER[0] if self.facing > 0 else self.WIDTH - SHOULDER[0]
+        y = SHOULDER[1] + (CROUCH_DROP if self.crouching else 0)
+        return pygame.Vector2(self.rect.x + x, self.rect.y + y)
 
     # ---------------------------------------------------------------- drawing
     def draw(self, surface: pygame.Surface, offset: pygame.Vector2):
         if self.invulnerable > 0 and int(self.invulnerable * 15) % 2:
             return  # flicker while invulnerable
         r = self.rect.move(-int(offset.x), -int(offset.y))
-        striking = self.strike_dir if self.strike_timer > 0 else None
+        sword_angle = None
+        if self.strike_timer > 0:
+            start, end = self.sweep_angles(self.strike_dir)
+            sword_angle = start + (end - start) * self.sweep_progress()
+
+        # The sprite is drawn facing right, so the paw gets the mirrored-back angle
+        local_angle = None
+        if sword_angle is not None:
+            local_angle = sword_angle if self.facing > 0 else 180.0 - sword_angle
         sprite = draw_cat(self.walk_phase, self.walking, not self.on_ground, self.vel.y < 0,
-                          self.anim_time, striking)
+                          self.anim_time, local_angle, self.crouching)
         if self.facing < 0:
             sprite = pygame.transform.flip(sprite, True, False)
         surface.blit(sprite, (r.x - MARGIN, r.y - TOP_MARGIN))
 
-        if self.strike_timer > 0:
-            d = DIRECTIONS[self.strike_dir]
-            start = pygame.Vector2(r.center) + d * 8
-            end = start + d * (TILE * 0.9)
-            pygame.draw.line(surface, (220, 225, 235), start, end, 5)
-            pygame.draw.line(surface, (120, 80, 40), start - d * 6, start, 7)
+        if sword_angle is not None:
+            pivot = self.sword_pivot() - offset
+            self._draw_trail(surface, pivot, start, sword_angle)
+            self._draw_sword(surface, pivot, sword_angle)
+
+    @staticmethod
+    def _draw_trail(surface, pivot: pygame.Vector2, start_deg: float, now_deg: float):
+        """Motion arc behind the blade, from where the swing began to where it is now."""
+        lo, hi = sorted((math.radians(start_deg), math.radians(now_deg)))
+        if hi - lo < 0.05:
+            return
+        for radius, width, color in ((34, 4, (255, 255, 255)), (26, 2, (200, 220, 255))):
+            rect = pygame.Rect(pivot.x - radius, pivot.y - radius, radius * 2, radius * 2)
+            pygame.draw.arc(surface, color, rect, lo, hi, width)
+
+    @staticmethod
+    def _draw_sword(surface, pivot: pygame.Vector2, angle_deg: float):
+        d = pygame.Vector2(1, 0).rotate(-angle_deg)  # screen y points down
+        side = pygame.Vector2(-d.y, d.x)
+        guard = pivot + d * 8
+        tip = pivot + d * 36
+        pygame.draw.line(surface, (110, 70, 35), pivot, guard, 5)                  # handle
+        pygame.draw.line(surface, (90, 90, 100), guard - side * 6, guard + side * 6, 4)  # crossguard
+        pygame.draw.line(surface, (225, 230, 240), guard, tip, 5)                  # blade
+        pygame.draw.line(surface, (255, 255, 255), guard + side, tip + side, 1)    # edge glint

@@ -82,7 +82,8 @@ class Game:
     def update(self, dt: float):
         keys = pygame.key.get_pressed()
         move = (keys[pygame.K_d] or keys[pygame.K_RIGHT]) - (keys[pygame.K_a] or keys[pygame.K_LEFT])
-        self.player.update(dt, move, self.level)
+        crouch = keys[pygame.K_LSHIFT] or keys[pygame.K_RSHIFT]
+        self.player.update(dt, move, self.level, crouch)
 
         view = pygame.Rect(int(self.camera.pos.x), int(self.camera.pos.y), SCREEN_WIDTH, SCREEN_HEIGHT)
         for enemy in self.enemies:
@@ -133,10 +134,7 @@ class Game:
         player = self.player
         player.start_strike(direction)
         d = DIRECTIONS[direction]
-        edge = pygame.Vector2(player.rect.center) + pygame.Vector2(d.x * player.rect.width / 2,
-                                                                   d.y * player.rect.height / 2)
         targets = player.strike_targets(direction)
-        hit_row = targets[0][1]
 
         hitbox = player.strike_hitbox(direction)
         struck = [e for e in self.enemies if e.alive and e.rect.colliderect(hitbox)]
@@ -146,14 +144,11 @@ class Game:
             self.camera.add_shake(3)
         if struck:
             targets = []  # the swing was spent on enemies
-            if direction in ("left", "right"):
-                hit_row = struck[0].rect.centery // TILE
 
         for col, row in targets:
             tile = self.level.get(col, row)
             if tile == EMPTY:
                 continue
-            hit_row = row
             center = pygame.Vector2(self.level.cell_rect(col, row).center)
             tile_type = TILE_TYPES[tile]
             if tile_type.destructible:
@@ -165,10 +160,6 @@ class Game:
                 self.effects.sparks(center - d * (TILE / 2), d)
                 self.camera.add_shake(1)
             break
-
-        if direction in ("left", "right"):
-            edge.y = hit_row * TILE + TILE / 2
-        self.effects.slash(edge, direction)
 
     # ---------------------------------------------------------------- drawing
     def draw(self):
@@ -193,7 +184,7 @@ class Game:
         ]
         for i, text in enumerate(lines):
             self._text(text, (10, 42 + i * 20))
-        self._text("A/D move   W/SPACE jump   J or click: strike (hold W/S for up/down)   G grid   R new level",
+        self._text("A/D move   W/SPACE jump   SHIFT crouch   J or click: strike (hold W/S for up/down)   G grid   R new level",
                    (10, SCREEN_HEIGHT - 24), alpha=170)
         fps = f"{self.clock.get_fps():.0f} FPS"
         self._text(fps, (SCREEN_WIDTH - 10 - self.font.size(fps)[0], 8))

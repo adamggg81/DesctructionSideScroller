@@ -57,7 +57,7 @@ ZOMBIE_ROOM_CHANCE = 0.7     # chance each cave room (except the start) gets a z
 
 # ---------------------------------------------------------------------- strike
 STRIKE_COOLDOWN = 0.20
-STRIKE_SHOW_TIME = 0.12
+STRIKE_SHOW_TIME = 0.15   # length of the sword swing animation
 
 # ---------------------------------------------------------------------- camera
 CAMERA_DEADZONE_W = 96

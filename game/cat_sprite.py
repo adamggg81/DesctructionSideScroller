@@ -12,6 +12,7 @@ MARGIN = 8        # left/right overhang
 TOP_MARGIN = 14   # room above the hitbox for the ears; none below, feet sit on the hitbox bottom
 CANVAS_SIZE = (32 + MARGIN * 2, 64 + TOP_MARGIN)
 _Y = TOP_MARGIN - 8  # the drawing coordinates below assume an 8px top margin
+CROUCH_DROP = 16     # px the body sinks when crouching (the hitbox stays 1x2 tiles)
 
 ORANGE = (236, 142, 52)
 ORANGE_DARK = (196, 102, 34)
@@ -33,8 +34,11 @@ def _bezier(p0, c, p1, t):
 
 
 def draw_cat(walk_phase: float, walking: bool, airborne: bool, rising: bool,
-             time: float, strike_dir: str | None) -> pygame.Surface:
-    """Return the cat drawn facing right for the given animation state."""
+             time: float, sword_angle: float | None = None, crouching: bool = False) -> pygame.Surface:
+    """Return the cat drawn facing right for the given animation state.
+
+    `sword_angle` is the swing angle in degrees (0 = forward, 90 = up) while striking.
+    """
     s = pygame.Surface(CANVAS_SIZE, pygame.SRCALPHA)
     ox = MARGIN  # hitbox left edge on the canvas
     swing = math.sin(walk_phase) if walking else 0.0
@@ -43,6 +47,8 @@ def draw_cat(walk_phase: float, walking: bool, airborne: bool, rising: bool,
     else:
         bob = -round((math.sin(time * 2.2) + 1) * 0.5)   # idle breathing
     bob += _Y
+    if crouching:
+        bob += CROUCH_DROP
     floor = CANVAS_SIZE[1]
 
     # ---- tail (behind everything), swishing
@@ -58,7 +64,10 @@ def draw_cat(walk_phase: float, walking: bool, airborne: bool, rising: bool,
 
     # ---- legs: back leg first (darker), front leg after the body
     hip_y = 54 + bob
-    if airborne:
+    if crouching:  # knees bent out to the sides, feet planted
+        back_foot = (ox + 6, floor - 2)
+        front_foot = (ox + 25, floor - 2)
+    elif airborne:
         back_foot = (ox + 9, floor - 7 if rising else floor - 3)
         front_foot = (ox + 22, floor - 9 if rising else floor - 4)
     else:
@@ -91,18 +100,17 @@ def draw_cat(walk_phase: float, walking: bool, airborne: bool, rising: bool,
 
     leg(ox + 19, front_foot, ORANGE)
 
-    # ---- front arm: swings while walking, up while jumping, reaches out when striking
-    if strike_dir == "up":
-        hand = (ox + 20, 26 + bob)
-    elif strike_dir == "down":
-        hand = (ox + 20, 60 + bob)
-    elif strike_dir:
-        hand = (ox + 30, 44 + bob)
+    # ---- front arm: swings while walking, up while jumping, follows the sword when striking
+    front_shoulder = (ox + 18, 41 + bob)
+    if sword_angle is not None:
+        reach = pygame.Vector2(1, 0).rotate(-sword_angle) * 10
+        hand = (front_shoulder[0] + reach.x, front_shoulder[1] + reach.y)
     elif airborne:
         hand = (ox + 26, 34 + bob)
+    elif crouching:
+        hand = (ox + 24, 50 + bob)
     else:
         hand = (ox + 18 - swing * 5, 52 + bob)
-    front_shoulder = (ox + 18, 41 + bob)
     pygame.draw.line(s, OUTLINE, front_shoulder, hand, 7)
     pygame.draw.circle(s, OUTLINE, hand, 4)
     pygame.draw.line(s, ORANGE, front_shoulder, hand, 5)

@@ -21,7 +21,8 @@ pygame-ce is used because the original `pygame` package has no build for Python 
 
 - **A / D** or arrow keys: move
 - **W / Space**: jump (hold for a higher jump, up to 2 tiles)
-- **J** or **left mouse**: strike sideways in the direction you face; hold **W** to strike up or **S** to strike down
+- **Shift**: crouch (only on the ground; you can turn around but not walk)
+- **J** or **left mouse**: swing the sword top-to-bottom in the direction you face. It reaches both tiles beside you but breaks only one per swing: the upper one first, then the lower. Crouching flips that to lower first. Hold **W** to strike up or **S** to strike down
 - **G**: toggle the grid overlay
 - **R**: generate a new level
 - **Esc**: quit
