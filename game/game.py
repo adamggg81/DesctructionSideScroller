@@ -10,11 +10,11 @@ from .exit_door import ExitDoor
 from .ladder import Ladder
 from .music import Music
 from .sfx import Sfx
-from .enemies import Arrow, Corpse, Enemy, Skeleton, Zombie
+from .enemies import Arrow, Bat, Corpse, Enemy, Skeleton, Zombie
 from .level import EMPTY, TILE_TYPES, TNT, Level
 from .player import DIRECTIONS, Player
 from .settings import (
-    ARROW_DAMAGE, CORPSE_BLAST_DAMAGE, CORPSE_BLAST_KNOCKBACK, CORPSE_BLAST_RADIUS, EXIT_COLOR, FPS, LADDER_START_COUNT, MAX_DT, PLAYER_MAX_HEALTH,
+    ARROW_DAMAGE, BAT_ROOM_CHANCE, CORPSE_BLAST_DAMAGE, CORPSE_BLAST_KNOCKBACK, CORPSE_BLAST_RADIUS, EXIT_COLOR, FPS, LADDER_START_COUNT, MAX_DT, PLAYER_MAX_HEALTH,
     SCREEN_HEIGHT, SCREEN_WIDTH, SKELETON_ROOM_CHANCE, SPIKE_CEILING_RUNS, SPIKE_DAMAGE, SPIKE_ENEMY_COOLDOWN,
     SPIKE_SAFE_RADIUS, STOMP_TOLERANCE, STRIKE_COOLDOWN, STRIKE_KNOCKBACK, ARROW_KNOCKBACK, TEXT_COLOR, TILE, TITLE, ZOMBIE_ROOM_CHANCE,
     TNT_BLAST_DAMAGE, TNT_BLAST_KNOCKBACK, TNT_BLAST_RADIUS,
@@ -63,7 +63,8 @@ class Game:
         self.arrows: list[Arrow] = []
 
     def spawn_enemies(self) -> list[Enemy]:
-        """Put zombies and skeletons on the floors of cave rooms, away from the player's start.
+        """Put zombies and skeletons on the floors of cave rooms, and bats on their ceilings,
+        away from the player's start.
 
         Each is rolled separately, so a room can have a zombie, a skeleton, both or neither.
         """
@@ -76,7 +77,28 @@ class Game:
                     col = rng.choice(spots)
                     spots.remove(col)
                     enemies.append(kind(pygame.Vector2(col * TILE, (floor - 2) * TILE)))
+        enemies += self.spawn_bats()
         return enemies
+
+    def spawn_bats(self) -> list[Bat]:
+        """Hang a bat from the ceiling of some cave rooms, away from the player's start."""
+        rng = random.Random(self.level.seed + 2)  # its own stream, so other enemies don't shift
+        bats = []
+        for x, floor in self.level.rooms[1:]:
+            if rng.random() >= BAT_ROOM_CHANCE:
+                continue
+            spots = []
+            for col in range(x - 5, x + 6):
+                row = floor - 1
+                while row > 0 and not self.level.is_solid(col, row - 1):
+                    row -= 1  # climb the open column to the cell just under the ceiling
+                if row < floor - 2 and row > 0:  # a real ceiling, with room below to fly
+                    spots.append((col, row))
+            if spots:
+                col, row = rng.choice(spots)
+                self.level.clear_flora(col, row - 1)  # no vine dangling through it
+                bats.append(Bat((col, row)))
+        return bats
 
     def spawn_spikes(self) -> list[Spike]:
         """Floor spikes in the level's pits, and ceiling spikes kept away from the player's
@@ -149,6 +171,9 @@ class Game:
             enemy.update(dt, self.level, self.player, view, blockers)
             if enemy.projectiles:
                 self.play_sound("arrow", enemy.rect.center)
+            if enemy.noise:
+                self.play_sound(enemy.noise, enemy.rect.center)
+                enemy.noise = None
             self.arrows += enemy.projectiles
             enemy.projectiles.clear()
         self.check_enemy_contact()
@@ -202,8 +227,10 @@ class Game:
                 enemy.take_damage(1)
                 player.bounce()
                 self.camera.add_shake(3)
-            elif player.hurt(enemy.CONTACT_DAMAGE, enemy.rect.centerx):
-                self.camera.add_shake(6)
+            else:
+                if player.hurt(enemy.CONTACT_DAMAGE, enemy.rect.centerx):
+                    self.camera.add_shake(6)
+                enemy.touched_player()
 
     def update_spikes(self, dt: float):
         """Drop spikes whose tile is gone, then hurt and knock back anyone touching one."""

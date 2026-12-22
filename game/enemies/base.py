@@ -19,8 +19,9 @@ class PhysicsBody:
     so two bodies that somehow end up inside each other can still walk apart.
     """
 
-    def apply_physics(self, dt: float, level, blockers=()):
-        self.vel.y = min(self.vel.y + GRAVITY * dt, MAX_FALL_SPEED)
+    def apply_physics(self, dt: float, level, blockers=(), gravity: bool = True):
+        if gravity:
+            self.vel.y = min(self.vel.y + GRAVITY * dt, MAX_FALL_SPEED)
 
         self.hit_wall = False
         self.terrain_hits = []    # tile rects bumped sideways or overhead this frame (not the floor)
@@ -74,6 +75,7 @@ class Enemy(PhysicsBody):
     CONTACT_DAMAGE = 1      # damage dealt to the player on touch
     STOMPABLE = True        # can be defeated by landing on its head
     HIT_BY_ARROWS = True    # skeleton arrows damage it (False: they fly straight through)
+    FLIES = False           # True: no gravity, it moves itself in both directions
     COLOR = (200, 60, 60)   # used for the death burst
 
     def __init__(self, pos: pygame.Vector2):
@@ -91,6 +93,7 @@ class Enemy(PhysicsBody):
         self.spike_cooldown = 0.0  # > 0 while spikes can't hurt it again
         self.prev_rect = self.rect.copy()  # where it was last frame: which side it touched a spike from
         self.projectiles = []   # things it fired this frame; the game collects them after update()
+        self.noise = None       # name of a sound it made this frame; the game plays and clears it
 
     @property
     def center(self) -> pygame.Vector2:
@@ -114,10 +117,13 @@ class Enemy(PhysicsBody):
         self.hurt_timer = max(0.0, self.hurt_timer - dt)
         self.spike_cooldown = max(0.0, self.spike_cooldown - dt)
         self.think(dt, level, player, view)
-        self.apply_physics(dt, level, blockers)
+        self.apply_physics(dt, level, blockers, gravity=not self.FLIES)
 
     def think(self, dt: float, level, player, view: pygame.Rect):
         """AI hook: decide where to go by setting self.vel.x (and anything else)."""
+
+    def touched_player(self):
+        """Called when it bumps into the player without being stomped, hurt or not."""
 
     def make_corpse(self):
         """What's left behind on death: a Corpse, or None to just burst into debris."""

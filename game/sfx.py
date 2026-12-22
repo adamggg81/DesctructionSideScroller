@@ -193,6 +193,22 @@ def fuse(rng: random.Random) -> list[float]:
     return out
 
 
+def bat(rng: random.Random) -> list[float]:
+    """A bat waking up: three quick, high squeaks, each a tiny chirp that bends down."""
+    n = int(0.24 * RATE)
+    out = [0.0] * n
+    for k in range(3):
+        start = int((0.065 * k + rng.uniform(0, 0.01)) * RATE)
+        chirp_n = int(0.045 * RATE)
+        f0 = rng.uniform(2300, 2700) * (1 - 0.06 * k)
+        chirp = _sweep(chirp_n, f0, f0 * 0.6, lambda p: 0.5 * _square(p) + 0.5 * _triangle(p))
+        env = _env(chirp_n, 0.003, 1.4)
+        for i in range(chirp_n):
+            if start + i < n:
+                out[start + i] += env[i] * chirp[i]
+    return _lowpass(out, lambda i: 4500)
+
+
 # (builder, loudness): loudness balances the effects against each other
 EFFECTS = {
     "strike": (strike, 0.45),
@@ -202,6 +218,7 @@ EFFECTS = {
     "player_hurt": (player_hurt, 0.5),
     "enemy_hurt": (enemy_hurt, 0.5),
     "fuse": (fuse, 0.4),
+    "bat": (bat, 0.3),
 }
 
 

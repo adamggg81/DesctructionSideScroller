@@ -83,6 +83,20 @@ ARROW_DAMAGE = 1               # to the player or a zombie
 ARROW_HEIGHT = 56              # px above the skeleton's feet: hits a standing player, clears a crouching one
 ARROW_KNOCKBACK = 150.0  # sideways speed an arrow adds to the enemies it hits (up/down hits add none)
 
+# Bat
+BAT_SPEED = 100.0            # px/s flying; slower than the player's RUN_SPEED (220), so it can be outrun
+BAT_ACCEL = 500.0            # px/s^2: lower makes wider, swoopier turns
+BAT_WAKE_RANGE = 8           # tiles: wakes when the player is below it and at most this far sideways
+BAT_WAKE_MAX_DEPTH = 7      # tiles: ...and no more than this far below (so it doesn't wake through
+                             # several floors of rock); set very high to drop the limit
+BAT_HOVER_HEIGHT = 3         # tiles above the player's head it tries to fly to (lower under a ceiling)
+BAT_DIVE_RANGE = 1.5         # tiles: once this close sideways, it swoops straight at the player
+BAT_RETREAT_TIME = 0.6       # s it flutters back up after touching the player
+BAT_PATH_RANGE = 30          # tiles: with no clear line to the player it flies a path around the
+                             # rock, searched this far out; beyond that it just pushes straight at them
+BAT_REPLAN_TIME = 0.4        # s between path searches
+BAT_ROOM_CHANCE = 0.5        # chance each cave room (except the start) gets a bat on its ceiling
+
 # Bodies left behind by defeated enemies: crumple, flash, then explode
 CORPSE_CRUMPLE_TIME = 0.3    # seconds of the slump-to-the-floor animation
 CORPSE_FLASHES = 3
@@ -131,6 +145,8 @@ STRIKE_COOLDOWN = 0.20
 STRIKE_SHOW_TIME = 0.15   # length of the sword swing animation
 STRIKE_REACH = 1.5        # tiles in front of the body a sideways strike hits enemies (tiles still break 1 away)
 STRIKE_VISUAL_REACH = 1.2 # tiles past the body the sideways sword tip is drawn (visual only; = STRIKE_REACH to match)
+STRIKE_VERTICAL_REACH = 1.5         # tiles above the head / below the feet an up/down strike hits enemies
+STRIKE_VERTICAL_VISUAL_REACH = 0.75  # tiles past the head / feet the up/down sword tip is drawn (visual only)
 STRIKE_KNOCKBACK = 300.0  # sideways speed a sideways strike adds to the enemies it hits (up/down strikes add none)
 
 # ---------------------------------------------------------------------- camera
