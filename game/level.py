@@ -7,12 +7,13 @@ import pygame
 
 from .settings import (
     GRASS_CHANCE, LEVEL_COLS, LEVEL_ROWS, LEVEL_SCREENS_H, LEVEL_SCREENS_W, MOSS_CHANCE, ORE_VEINS,
-    SPIKE_PIT_MAX_WIDTH, SPIKE_PITS, SPIKE_SAFE_RADIUS, SPIKE_SPACING, TILE, VINE_CHANCE,
+    SPIKE_PIT_MAX_WIDTH, SPIKE_PITS, SPIKE_SAFE_RADIUS, SPIKE_SPACING, TILE, TNT_BURIED, TNT_ON_FLOOR,
+    TNT_SAFE_RADIUS, TNT_SPACING, VINE_CHANCE,
 )
 from .tile_art import BASE_VARIANTS, EMPTY_VARIANTS, NEIGHBOURS, TileArt
 from .tiles import (  # noqa: F401  (tile ids and TILE_TYPES are imported from here by other modules)
     COPPER, CRYSTAL, DIRT, EMPTY, FLORA_TOP_MASK, FLORA_VINE, GOLD, GRASS, METAL, MOSS, NO_ORE, STONE,
-    TILE_TYPES, TileType,
+    TILE_TYPES, TNT, TileType,
 )
 
 # Generation shape, in tiles
@@ -190,6 +191,7 @@ class Level:
 
         self.exit_cell = self._place_exit(rng, nodes, nodes[(0, 0)])
         self.spike_pits = self._carve_pits(rng, (spawn_col, floor))
+        self.tnt_cells = self._place_tnt(rng, (spawn_col, floor))
 
     def _decorate(self, rng: random.Random):
         """Cosmetic only: mineral deposits inside destructible tiles, and grass, moss and vines
@@ -262,6 +264,52 @@ class Level:
             for c in range(col, col + width):
                 self._carve(c, floor)
                 cells.append((c, floor))
+        return cells
+
+    def _place_tnt(self, rng, start) -> list[tuple[int, int]]:
+        """Put TNT_BURIED blocks inside dirt (every neighbour dirt, so none shows until dug
+        out) and TNT_ON_FLOOR blocks standing on cave floors with 2 open rows above them.
+        All stay TNT_SPACING tiles apart and outside TNT_SAFE_RADIUS of the player's start.
+        Floor TNT also keeps clear of stair steps (a block on a step makes it too tall to
+        climb), spike pits and the exit door.
+
+        Returns the cells; the game makes a Tnt for each.
+        """
+        g = self.grid
+        start_col, start_floor = start
+        door_col, door_top = self.exit_cell
+        door_floor = door_top + EXIT_H
+
+        def buried(col, row):
+            return all(g[row + dr][col + dc] == DIRT for dr in (-1, 0, 1) for dc in (-1, 0, 1))
+
+        def on_floor(col, row):
+            if g[row][col] != EMPTY or not self.is_solid(col, row + 1) or (col, row + 1) in self.stair_steps:
+                return False
+            if self.is_solid(col, row - 1) or self.is_solid(col, row - 2):
+                return False
+            if row + 1 == door_floor and door_col - 2 <= col <= door_col + EXIT_W + 1:
+                return False
+            return all(max(abs(col - c), abs(row - r)) > TNT_SPACING for c, r in self.spike_pits)
+
+        cells = []
+
+        def scatter(count, fits):
+            spots = [(c, r) for r in range(2, self.rows - 2) for c in range(2, self.cols - 2)]
+            rng.shuffle(spots)
+            placed = 0
+            for col, row in spots:
+                if placed >= count:
+                    break
+                if (max(abs(col - start_col), abs(row - start_floor)) <= TNT_SAFE_RADIUS or not fits(col, row)
+                        or any(max(abs(col - c), abs(row - r)) <= TNT_SPACING for c, r in cells)):
+                    continue
+                g[row][col] = TNT
+                cells.append((col, row))
+                placed += 1
+
+        scatter(TNT_BURIED, buried)
+        scatter(TNT_ON_FLOOR, on_floor)
         return cells
 
     def _place_exit(self, rng, nodes, start) -> tuple[int, int]:
@@ -371,7 +419,7 @@ class Level:
         """Everything a cell's picture depends on; equal keys share one cached surface."""
         tile = self.grid[row][col]
         solid = self.is_solid
-        if tile != EMPTY:
+        if tile in TILE_TYPES:  # TNT counts as solid for its neighbours' edges, but draws as open cave
             mask = 0
             for dc, dr, bit in NEIGHBOURS:
                 if solid(col + dc, row + dr):
@@ -379,6 +427,9 @@ class Level:
             top = self.flora[row][col] & FLORA_TOP_MASK if not mask & 1 else 0
             variant = 0 if tile == METAL else self._variant(col, row) % BASE_VARIANTS
             return tile, variant, self.ore[row][col], mask, top
+
+        def solid(c, r):  # TNT is a free-standing block: no fillets or grass meet it
+            return self.get(c, r) in TILE_TYPES
 
         n, s, w, e = solid(col, row - 1), solid(col, row + 1), solid(col - 1, row), solid(col + 1, row)
         left, right = self.get(col - 1, row), self.get(col + 1, row)

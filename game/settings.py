@@ -108,6 +108,18 @@ SPIKE_MAX_RUN = 2                # ceiling spikes side by side in one group
 SPIKE_SPACING = 4                # tiles kept between pits and ceiling groups
 SPIKE_SAFE_RADIUS = 10           # tiles around the player's start kept free of spikes
 
+# ---------------------------------------------------------------------- TNT
+TNT_BURIED = 100              # TNT blocks per level sealed inside dirt (all 8 neighbours dirt)
+TNT_ON_FLOOR = 50            # TNT blocks per level sitting on cave floors
+TNT_SPACING = 3              # tiles kept between TNT blocks, and between floor TNT and spike pits
+TNT_SAFE_RADIUS = 10         # tiles around the player's start kept free of TNT
+TNT_FLASHES = 3              # once lit (struck, shot or caught in a blast) it flashes this many times...
+TNT_FLASH_INTERVAL = 0.5     # ...a flash starting every this many seconds...
+TNT_FLASH_TIME = 0.15        # ...each lasting this long, then explodes (same rhythm as a corpse)
+TNT_BLAST_RADIUS = 2         # tiles reached in every direction: 2 = 5x5
+TNT_BLAST_DAMAGE = 1         # to the player and to enemies anywhere in the blast
+TNT_BLAST_KNOCKBACK = 300.0  # sideways speed given to enemies caught in the blast
+
 # ---------------------------------------------------------------------- ladders
 LADDER_START_COUNT = 5       # ladders in the inventory at the start of each level
 LADDER_HEIGHT = 8            # tiles, from the player's head row up (shorter if it meets terrain)

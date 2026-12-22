@@ -4,6 +4,10 @@ from dataclasses import dataclass
 
 EMPTY, DIRT, STONE, METAL = 0, 1, 2, 3
 
+# A resting TNT block occupies its cell so it's solid, but it's not in TILE_TYPES: the game's
+# Tnt objects draw it and handle hits on it (see tnt.py). The level draws its cell as open cave.
+TNT = 4
+
 # Ore deposits embedded in a destructible tile (Level.ore)
 NO_ORE, COPPER, GOLD, CRYSTAL = 0, 1, 2, 3
 

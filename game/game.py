@@ -9,14 +9,17 @@ from .effects import Effects
 from .exit_door import ExitDoor
 from .ladder import Ladder
 from .enemies import Arrow, Corpse, Enemy, Skeleton, Zombie
-from .level import EMPTY, TILE_TYPES, Level
+from .level import EMPTY, TILE_TYPES, TNT, Level
 from .player import DIRECTIONS, Player
 from .settings import (
     ARROW_DAMAGE, CORPSE_BLAST_DAMAGE, CORPSE_BLAST_KNOCKBACK, CORPSE_BLAST_RADIUS, EXIT_COLOR, FPS, LADDER_START_COUNT, MAX_DT, PLAYER_MAX_HEALTH,
     SCREEN_HEIGHT, SCREEN_WIDTH, SKELETON_ROOM_CHANCE, SPIKE_CEILING_RUNS, SPIKE_DAMAGE, SPIKE_ENEMY_COOLDOWN,
     SPIKE_SAFE_RADIUS, STOMP_TOLERANCE, STRIKE_COOLDOWN, STRIKE_KNOCKBACK, ARROW_KNOCKBACK, TEXT_COLOR, TILE, TITLE, ZOMBIE_ROOM_CHANCE,
+    TNT_BLAST_DAMAGE, TNT_BLAST_KNOCKBACK, TNT_BLAST_RADIUS,
 )
 from .spikes import Spike, place_spikes
+from . import tnt as tnt_art
+from .tnt import Tnt
 
 JUMP_KEYS = (pygame.K_SPACE,)
 EXIT_KEYS = (pygame.K_w, pygame.K_UP)
@@ -49,6 +52,7 @@ class Game:
         self.enemies_defeated = 0
         self.enemies: list[Enemy] = self.spawn_enemies()
         self.spikes: list[Spike] = self.spawn_spikes()
+        self.tnts: list[Tnt] = [Tnt(col, row) for col, row in self.level.tnt_cells]
         self.corpses: list[Corpse] = []
         self.arrows: list[Arrow] = []
 
@@ -133,10 +137,11 @@ class Game:
             enemy.projectiles.clear()
         self.check_enemy_contact()
         self.update_spikes(dt)
+        self.update_tnt(dt)
         self.update_arrows(dt)
         for corpse in self.corpses:
             if corpse.update(dt, self.level):
-                self.explode(corpse)
+                self.explode(corpse.cell, CORPSE_BLAST_RADIUS, CORPSE_BLAST_DAMAGE, CORPSE_BLAST_KNOCKBACK)
         self.corpses = [c for c in self.corpses if not c.exploded]
 
         self.strike_cooldown -= dt
@@ -204,6 +209,27 @@ class Game:
                     enemy.vel.x = self.push_direction(spike, enemy.rect, -enemy.facing) * speed_x
                     enemy.vel.y = vel_y
 
+    def update_tnt(self, dt: float):
+        """Drop TNT whose support is gone and burn lit fuses. A block lands on resting spikes
+        and rests on the heads of the player, enemies and bodies."""
+        floor_cells = {s.cell for s in self.spikes if not s.falling}
+        bodies = [self.player.rect, *(e.rect for e in self.enemies if e.alive), *(c.rect for c in self.corpses)]
+        for block in sorted(self.tnts, key=lambda t: -t.rect.bottom):  # lowest first: a stack drops together
+            if block.update(dt, self.level, floor_cells, bodies):
+                if block.in_grid:
+                    self.level.set(*block.cell, EMPTY)
+                self.explode(block.cell, TNT_BLAST_RADIUS, TNT_BLAST_DAMAGE, TNT_BLAST_KNOCKBACK)
+                self.effects.debris(pygame.Vector2(block.rect.center), tnt_art.COLOR, 10)
+        self.tnts = [t for t in self.tnts if not t.exploded]
+
+    def tnt_at(self, col: int, row: int) -> Tnt | None:
+        """The resting TNT block in a cell, if any."""
+        return next((t for t in self.tnts if t.in_grid and t.cell == (col, row)), None)
+
+    def ignite(self, block: Tnt | None):
+        if block and block.ignite():
+            self.camera.add_shake(2)
+
     @staticmethod
     def push_direction(spike: Spike, body: pygame.Rect, fallback: int) -> int:
         """Which way (-1 or 1) a spike knocks a body: away from the spike's center, or
@@ -232,9 +258,17 @@ class Game:
                     self.camera.add_shake(5)
                 arrow.alive = False
                 continue
+            loose = next((t for t in self.tnts if not t.in_grid and arrow.rect.colliderect(t.rect)), None)
+            if loose:
+                self.ignite(loose)
+                arrow.alive = False
+                continue
             col, row = arrow.tip_cell
             tile = self.level.get(col, row)  # outside the level reads as metal
-            if tile != EMPTY:
+            if tile == TNT:
+                self.ignite(self.tnt_at(col, row))
+                arrow.alive = False
+            elif tile != EMPTY:
                 center = pygame.Vector2(self.level.cell_rect(col, row).center)
                 if TILE_TYPES[tile].destructible:
                     self.level.set(col, row, EMPTY)
@@ -256,17 +290,16 @@ class Game:
                 self.enemies_defeated += 1
         self.enemies = [e for e in self.enemies if e.alive]
 
-    def explode(self, corpse: Corpse):
-        """Blast every cell within CORPSE_BLAST_RADIUS tiles of the body (a square: 3x3 at radius 1,
-        5x5 at radius 2): break destructible tiles, hurt the player and enemies."""
-        col, row = corpse.cell
-        r = CORPSE_BLAST_RADIUS
+    def explode(self, cell: tuple[int, int], r: int, damage: int, knockback: float):
+        """Blast every cell within r tiles of `cell` (a square: 3x3 at radius 1, 5x5 at radius 2):
+        break destructible tiles, light any TNT, hurt the player and enemies."""
+        col, row = cell
         blast = pygame.Rect((col - r) * TILE, (row - r) * TILE, TILE * (2 * r + 1), TILE * (2 * r + 1))
         center = pygame.Vector2(blast.center)
         for dr in range(-r, r + 1):
             for dc in range(-r, r + 1):
                 tile = self.level.get(col + dc, row + dr)
-                if tile != EMPTY and TILE_TYPES[tile].destructible:
+                if tile in TILE_TYPES and TILE_TYPES[tile].destructible:  # TNT is lit below instead
                     self.level.set(col + dc, row + dr, EMPTY)
                     self.effects.debris(pygame.Vector2(self.level.cell_rect(col + dc, row + dr).center),
                                         TILE_TYPES[tile].color)
@@ -275,11 +308,14 @@ class Game:
         self.camera.add_shake(6 + 2 * r)
 
         if self.player.hurtbox.colliderect(blast):
-            self.player.hurt(CORPSE_BLAST_DAMAGE, center.x)
+            self.player.hurt(damage, center.x)
         for enemy in self.enemies:
             if enemy.alive and enemy.rect.colliderect(blast):
-                enemy.take_damage(CORPSE_BLAST_DAMAGE)  # a killed enemy leaves its own body: chain reactions
-                enemy.vel.x += (1 if enemy.rect.centerx >= center.x else -1) * CORPSE_BLAST_KNOCKBACK
+                enemy.take_damage(damage)  # a killed enemy leaves its own body: chain reactions
+                enemy.vel.x += (1 if enemy.rect.centerx >= center.x else -1) * knockback
+        for block in self.tnts:
+            if not block.exploded and block.rect.colliderect(blast):
+                block.ignite()  # chain reactions: it goes off after its own flashes
 
     def strike(self, direction: str):
         """Hit enemies in front of the player; if there are none, break the first solid tile."""
@@ -294,13 +330,19 @@ class Game:
             enemy.take_damage(1)
             enemy.vel.x += d.x * STRIKE_KNOCKBACK
             self.camera.add_shake(3)
-        if struck:
-            targets = []  # the swing was spent on enemies
+        loose = [t for t in self.tnts if not t.in_grid and t.rect.collidelist(hitboxes) != -1]
+        for block in loose:  # falling TNT isn't in the grid, so it's hit like an enemy
+            self.ignite(block)
+        if struck or loose:
+            targets = []  # the swing was spent on enemies or loose TNT
 
         for col, row in targets:
             tile = self.level.get(col, row)
             if tile == EMPTY:
                 continue
+            if tile == TNT:
+                self.ignite(self.tnt_at(col, row))
+                break
             center = pygame.Vector2(self.level.cell_rect(col, row).center)
             tile_type = TILE_TYPES[tile]
             if tile_type.destructible:
@@ -323,6 +365,9 @@ class Game:
         for spike in self.spikes:
             if spike.rect.colliderect(view):
                 spike.draw(self.screen, offset)
+        for block in self.tnts:
+            if block.rect.colliderect(view):
+                block.draw(self.screen, offset)
         for ladder in self.ladders:
             if ladder.rect.colliderect(view):
                 ladder.draw(self.screen, offset)

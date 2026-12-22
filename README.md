@@ -53,6 +53,13 @@ For debugging, the HUD shows the door's tile position (its top-left cell) and ho
 - Enemies are solid to each other: they can't walk through one another, and one that falls onto another lands on its head.
 - All enemies inherit from `Enemy` in `game/enemies/base.py`, which handles health, position, velocity, gravity and tile collision. A new enemy only needs its own `think()` (AI) and `draw()`.
 
+## TNT
+
+- Red TNT blocks are solid. Most are sealed inside dirt (`TNT_BURIED`, 30 per level), so you find them by digging; a few sit on cave floors (`TNT_ON_FLOOR`, 10). None start within 10 tiles of you (`TNT_SAFE_RADIUS`).
+- TNT falls if you dig out what's under it, and lands on the next floor. A falling block rests on your head (or an enemy's) instead of passing through, and only becomes solid again once nobody stands in its cell.
+- Striking it, hitting it with an arrow, or catching it in any blast lights it. It flashes 3 times like an exploding body, then blows up. The blast reaches 2 tiles in every direction (5x5, `TNT_BLAST_RADIUS`), breaks destructible tiles, costs you or any enemy caught in it 1 heart (`TNT_BLAST_DAMAGE`), and lights any other TNT inside it, so TNT and bodies can chain.
+- Striking TNT lights it but doesn't break it, and uses up that swing.
+
 ## Grid rules
 
 - Tiles are 32px. One screen is 30x17 tiles, and the level is 8x4 screens.
