@@ -283,8 +283,8 @@ class Game:
         d = DIRECTIONS[direction]
         targets = player.strike_targets(direction)
 
-        hitbox = player.strike_hitbox(direction)
-        struck = [e for e in self.enemies if e.alive and e.rect.colliderect(hitbox)]
+        hitboxes = player.strike_hitboxes(direction, self.level)
+        struck = [e for e in self.enemies if e.alive and e.rect.collidelist(hitboxes) != -1]
         for enemy in struck:
             enemy.take_damage(1)
             enemy.vel.x += d.x * 200

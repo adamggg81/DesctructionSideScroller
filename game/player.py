@@ -9,7 +9,7 @@ from .settings import (
     AIR_ACCEL, ALIGN_ASSIST, CLIMB_SPEED, COYOTE_TIME, LADDER_REGRAB_DELAY, FRICTION, GRAVITY, GROUND_ACCEL,
     HURT_KNOCKBACK, HURT_STUN_TIME, INVULNERABLE_TIME, JUMP_BUFFER, JUMP_CUT,
     JUMP_SPEED, MAX_FALL_SPEED, PLAYER_CROUCH_HEIGHT, PLAYER_H_TILES, PLAYER_MAX_HEALTH,
-    PLAYER_W_TILES, RUN_SPEED, STOMP_BOUNCE, STRIKE_SHOW_TIME, TILE,
+    PLAYER_W_TILES, RUN_SPEED, STOMP_BOUNCE, STRIKE_REACH, STRIKE_SHOW_TIME, STRIKE_VISUAL_REACH, TILE,
 )
 
 STRIDE_LENGTH = 11.0  # px of travel per radian of walk cycle (sets leg speed)
@@ -22,6 +22,7 @@ SWEEPS = {
     "down": (-15.0, -165.0),    # under the feet from in front to behind
 }
 SHOULDER = (18, 33)  # sword pivot relative to the hitbox's top-left (facing right)
+SWORD_LENGTH = 36    # px from pivot to tip for up/down swings (sideways: STRIKE_VISUAL_REACH)
 
 DIRECTIONS = {
     "left": pygame.Vector2(-1, 0),
@@ -282,15 +283,35 @@ class Player:
         self.strike_dir = direction
         self.strike_timer = STRIKE_SHOW_TIME
 
-    def strike_hitbox(self, direction: str) -> pygame.Rect:
-        """The one-tile-deep area a strike hits enemies in (the player's full height sideways)."""
+    def strike_hitboxes(self, direction: str, level) -> list[pygame.Rect]:
+        """The areas a strike hits enemies in. Up or down: one tile deep. Sideways: the
+        player's full height, STRIKE_REACH tiles deep, split into one strip per tile row so
+        each row stops at its first solid tile and the sword can't reach through walls."""
         r = self.rect
-        if direction in ("left", "right"):
-            x = r.right if direction == "right" else r.left - TILE
-            return pygame.Rect(x, r.top, TILE, r.height)
         if direction == "up":
-            return pygame.Rect(r.left, r.top - TILE, r.width, TILE)
-        return pygame.Rect(r.left, r.bottom, r.width, TILE)
+            return [pygame.Rect(r.left, r.top - TILE, r.width, TILE)]
+        if direction == "down":
+            return [pygame.Rect(r.left, r.bottom, r.width, TILE)]
+
+        reach = round(STRIKE_REACH * TILE)
+        strips = []
+        for row in range(r.top // TILE, (r.bottom - 1) // TILE + 1):
+            top = max(r.top, row * TILE)
+            bottom = min(r.bottom, (row + 1) * TILE)
+            if direction == "right":
+                strip = pygame.Rect(r.right, top, reach, bottom - top)
+                walls = level.solid_rects(strip)
+                if walls:
+                    strip.width = min(w.left for w in walls) - r.right
+            else:
+                strip = pygame.Rect(r.left - reach, top, reach, bottom - top)
+                walls = level.solid_rects(strip)
+                if walls:
+                    strip.left = max(w.right for w in walls)
+                    strip.width = r.left - strip.left
+            if strip.width > 0:
+                strips.append(strip)
+        return strips
 
     def strike_targets(self, direction: str) -> list[tuple[int, int]]:
         """Grid cells a strike checks, in priority order. Only the first solid one is hit.
@@ -323,6 +344,12 @@ class Player:
         t = 1.0 - self.strike_timer / STRIKE_SHOW_TIME
         return 1.0 - (1.0 - t) ** 2
 
+    def sword_length(self, direction: str) -> float:
+        """Sideways swings stretch the blade so its tip is STRIKE_VISUAL_REACH tiles past the body."""
+        if direction in ("left", "right"):
+            return (self.WIDTH - SHOULDER[0]) + STRIKE_VISUAL_REACH * TILE
+        return SWORD_LENGTH
+
     def sword_pivot(self) -> pygame.Vector2:
         x = SHOULDER[0] if self.facing > 0 else self.WIDTH - SHOULDER[0]
         y = SHOULDER[1] + (CROUCH_DROP if self.crouching else 0)
@@ -351,25 +378,26 @@ class Player:
 
         if sword_angle is not None:
             pivot = self.sword_pivot() - offset
-            self._draw_trail(surface, pivot, start, sword_angle)
-            self._draw_sword(surface, pivot, sword_angle)
+            length = self.sword_length(self.strike_dir)
+            self._draw_trail(surface, pivot, start, sword_angle, length)
+            self._draw_sword(surface, pivot, sword_angle, length)
 
     @staticmethod
-    def _draw_trail(surface, pivot: pygame.Vector2, start_deg: float, now_deg: float):
+    def _draw_trail(surface, pivot: pygame.Vector2, start_deg: float, now_deg: float, length: float):
         """Motion arc behind the blade, from where the swing began to where it is now."""
         lo, hi = sorted((math.radians(start_deg), math.radians(now_deg)))
         if hi - lo < 0.05:
             return
-        for radius, width, color in ((34, 4, (255, 255, 255)), (26, 2, (200, 220, 255))):
+        for radius, width, color in ((length - 2, 4, (255, 255, 255)), (length - 10, 2, (200, 220, 255))):
             rect = pygame.Rect(pivot.x - radius, pivot.y - radius, radius * 2, radius * 2)
             pygame.draw.arc(surface, color, rect, lo, hi, width)
 
     @staticmethod
-    def _draw_sword(surface, pivot: pygame.Vector2, angle_deg: float):
+    def _draw_sword(surface, pivot: pygame.Vector2, angle_deg: float, length: float):
         d = pygame.Vector2(1, 0).rotate(-angle_deg)  # screen y points down
         side = pygame.Vector2(-d.y, d.x)
         guard = pivot + d * 8
-        tip = pivot + d * 36
+        tip = pivot + d * length
         pygame.draw.line(surface, (110, 70, 35), pivot, guard, 5)                  # handle
         pygame.draw.line(surface, (90, 90, 100), guard - side * 6, guard + side * 6, 4)  # crossguard
         pygame.draw.line(surface, (225, 230, 240), guard, tip, 5)                  # blade

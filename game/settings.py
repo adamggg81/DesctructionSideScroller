@@ -107,6 +107,8 @@ LADDER_REGRAB_DELAY = 0.3    # s after jumping off before a held W/S grabs a lad
 # ---------------------------------------------------------------------- strike
 STRIKE_COOLDOWN = 0.20
 STRIKE_SHOW_TIME = 0.15   # length of the sword swing animation
+STRIKE_REACH = 1.5        # tiles in front of the body a sideways strike hits enemies (tiles still break 1 away)
+STRIKE_VISUAL_REACH = 1.2 # tiles past the body the sideways sword tip is drawn (visual only; = STRIKE_REACH to match)
 
 # ---------------------------------------------------------------------- camera
 CAMERA_DEADZONE_W = 96
