@@ -23,7 +23,14 @@ LEVEL_ROWS = SCREEN_TILES_H * LEVEL_SCREENS_H   # 68
 PLAYER_W_TILES = 1
 PLAYER_H_TILES = 2
 
-GRAVITY = 2400.0
+GRAVITY = 1500.0
+
+
+def launch_speed(height_tiles: float) -> float:
+    """Upward speed that rises height_tiles under GRAVITY, so launches keep their height if GRAVITY changes."""
+    return math.sqrt(2 * GRAVITY * height_tiles * TILE)
+
+
 JUMP_HEIGHT_TILES = 2
 JUMP_MARGIN = 12  # extra pixels (frame-step physics loses ~5px) so a 2-tile ledge is reliably climbable (3 is not)
 JUMP_SPEED = math.sqrt(2 * GRAVITY * (JUMP_HEIGHT_TILES * TILE + JUMP_MARGIN))
@@ -44,8 +51,9 @@ ALIGN_ASSIST = 8
 PLAYER_MAX_HEALTH = 5
 INVULNERABLE_TIME = 1.0      # seconds of flashing after taking a hit
 HURT_STUN_TIME = 0.25        # input ignored briefly so the knockback reads
-HURT_KNOCKBACK = (280.0, 380.0)
-STOMP_BOUNCE = 520.0         # upward speed after landing on an enemy's head
+HURT_KNOCKBACK = (280.0, launch_speed(1.5))  # sideways speed, upward speed that rises 1.5 tiles
+STOMP_BOUNCE = launch_speed(2.8)  # upward speed after landing on an enemy's head: 2.8 tiles, higher
+                                  # than a jump (~2.2), so stomping can reach otherwise-unreachable ledges
 STOMP_TOLERANCE = 12         # px: feet may be this far below the head and still count
 PLAYER_CROUCH_HEIGHT = 48    # px: hitbox height while crouching (standing is 64). Must stay below
                              # ARROW_HEIGHT to duck arrows. The sprite sinks 16px (cat_sprite.CROUCH_DROP).
@@ -86,7 +94,8 @@ CORPSE_BLAST_KNOCKBACK = 300.0  # sideways speed given to enemies caught in the 
 
 # ---------------------------------------------------------------------- spikes
 SPIKE_DAMAGE = 1                 # to the player or an enemy, per touch
-SPIKE_KNOCKBACK = (300.0, 420.0) # sideways and upward speed given to whatever a spike hurts
+SPIKE_KNOCKBACK = (300.0, launch_speed(1.15))  # sideways speed, and upward speed rising 1.15 tiles,
+                                               # given to whatever a spike hurts
 SPIKE_CEILING_KNOCK_DOWN = 150.0 # downward-pointing spikes push down instead of up
 SPIKE_HIT_WIDTH = 24             # px: the part of the tile that hurts, centered. A bit smaller than
 SPIKE_HIT_HEIGHT = 20            # the art (32 wide, 26 tall) so brushing past the edge is forgiving
