@@ -9,7 +9,8 @@ from .settings import (
     AIR_ACCEL, ALIGN_ASSIST, CLIMB_SPEED, COYOTE_TIME, LADDER_REGRAB_DELAY, FRICTION, GRAVITY, GROUND_ACCEL,
     HURT_KNOCKBACK, HURT_STUN_TIME, INVULNERABLE_TIME, JUMP_BUFFER, JUMP_CUT,
     JUMP_SPEED, MAX_FALL_SPEED, PLAYER_CROUCH_HEIGHT, PLAYER_H_TILES, PLAYER_MAX_HEALTH,
-    PLAYER_W_TILES, RUN_SPEED, STOMP_BOUNCE, STRIKE_REACH, STRIKE_SHOW_TIME, STRIKE_VISUAL_REACH, TILE,
+    PLAYER_W_TILES, RUN_SPEED, STOMP_BOUNCE, STRIKE_REACH, STRIKE_SHOW_TIME, STRIKE_VERTICAL_REACH,
+    STRIKE_VERTICAL_VISUAL_REACH, STRIKE_VISUAL_REACH, TILE,
 )
 
 STRIDE_LENGTH = 11.0  # px of travel per radian of walk cycle (sets leg speed)
@@ -22,7 +23,6 @@ SWEEPS = {
     "down": (-15.0, -165.0),    # under the feet from in front to behind
 }
 SHOULDER = (18, 33)  # sword pivot relative to the hitbox's top-left (facing right)
-SWORD_LENGTH = 36    # px from pivot to tip for up/down swings (sideways: STRIKE_VISUAL_REACH)
 
 DIRECTIONS = {
     "left": pygame.Vector2(-1, 0),
@@ -289,14 +289,31 @@ class Player:
         self.strike_timer = STRIKE_SHOW_TIME
 
     def strike_hitboxes(self, direction: str, level) -> list[pygame.Rect]:
-        """The areas a strike hits enemies in. Up or down: one tile deep. Sideways: the
-        player's full height, STRIKE_REACH tiles deep, split into one strip per tile row so
-        each row stops at its first solid tile and the sword can't reach through walls."""
+        """The areas a strike hits enemies in. Sideways: the player's full height,
+        STRIKE_REACH tiles deep, split into one strip per tile row. Up or down: the player's
+        width, STRIKE_VERTICAL_REACH tiles deep, split into one strip per tile column. Each
+        strip stops at its first solid tile, so the sword can't reach through walls."""
         r = self.rect
-        if direction == "up":
-            return [pygame.Rect(r.left, r.top - TILE, r.width, TILE)]
-        if direction == "down":
-            return [pygame.Rect(r.left, r.bottom, r.width, TILE)]
+        if direction in ("up", "down"):
+            reach = round(STRIKE_VERTICAL_REACH * TILE)
+            strips = []
+            for col in range(r.left // TILE, (r.right - 1) // TILE + 1):
+                left = max(r.left, col * TILE)
+                right = min(r.right, (col + 1) * TILE)
+                if direction == "up":
+                    strip = pygame.Rect(left, r.top - reach, right - left, reach)
+                    walls = level.solid_rects(strip)
+                    if walls:
+                        strip.top = max(w.bottom for w in walls)
+                        strip.height = r.top - strip.top
+                else:
+                    strip = pygame.Rect(left, r.bottom, right - left, reach)
+                    walls = level.solid_rects(strip)
+                    if walls:
+                        strip.height = min(w.top for w in walls) - r.bottom
+                if strip.height > 0:
+                    strips.append(strip)
+            return strips
 
         reach = round(STRIKE_REACH * TILE)
         strips = []
@@ -350,10 +367,13 @@ class Player:
         return 1.0 - (1.0 - t) ** 2
 
     def sword_length(self, direction: str) -> float:
-        """Sideways swings stretch the blade so its tip is STRIKE_VISUAL_REACH tiles past the body."""
+        """The blade is stretched so its tip lands STRIKE_VISUAL_REACH tiles past the body when
+        swinging sideways, and STRIKE_VERTICAL_VISUAL_REACH tiles past the head or feet up or down."""
         if direction in ("left", "right"):
             return (self.WIDTH - SHOULDER[0]) + STRIKE_VISUAL_REACH * TILE
-        return SWORD_LENGTH
+        pivot_y = self.sword_pivot().y
+        to_edge = pivot_y - self.rect.top if direction == "up" else self.rect.bottom - pivot_y
+        return to_edge + STRIKE_VERTICAL_VISUAL_REACH * TILE
 
     def sword_pivot(self) -> pygame.Vector2:
         x = SHOULDER[0] if self.facing > 0 else self.WIDTH - SHOULDER[0]
