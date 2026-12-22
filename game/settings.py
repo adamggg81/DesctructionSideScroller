@@ -81,6 +81,7 @@ SKELETON_ROOM_CHANCE = 0.4     # rolled separately from the zombie, so a room ca
 ARROW_SPEED = 420.0            # px/s, level flight forever. Keep below TILE / MAX_DT (960)
 ARROW_DAMAGE = 1               # to the player or a zombie
 ARROW_HEIGHT = 56              # px above the skeleton's feet: hits a standing player, clears a crouching one
+ARROW_KNOCKBACK = 200.0  # sideways speed an arrow adds to the enemies it hits (up/down hits add none)
 
 # Bodies left behind by defeated enemies: crumple, flash, then explode
 CORPSE_CRUMPLE_TIME = 0.3    # seconds of the slump-to-the-floor animation
@@ -118,6 +119,7 @@ STRIKE_COOLDOWN = 0.20
 STRIKE_SHOW_TIME = 0.15   # length of the sword swing animation
 STRIKE_REACH = 1.5        # tiles in front of the body a sideways strike hits enemies (tiles still break 1 away)
 STRIKE_VISUAL_REACH = 1.2 # tiles past the body the sideways sword tip is drawn (visual only; = STRIKE_REACH to match)
+STRIKE_KNOCKBACK = 300.0  # sideways speed a sideways strike adds to the enemies it hits (up/down strikes add none)
 
 # ---------------------------------------------------------------------- camera
 CAMERA_DEADZONE_W = 96

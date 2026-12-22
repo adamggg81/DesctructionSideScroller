@@ -14,7 +14,7 @@ from .player import DIRECTIONS, Player
 from .settings import (
     ARROW_DAMAGE, CORPSE_BLAST_DAMAGE, CORPSE_BLAST_KNOCKBACK, CORPSE_BLAST_RADIUS, EXIT_COLOR, FPS, LADDER_START_COUNT, MAX_DT, PLAYER_MAX_HEALTH,
     SCREEN_HEIGHT, SCREEN_WIDTH, SKELETON_ROOM_CHANCE, SPIKE_CEILING_RUNS, SPIKE_DAMAGE, SPIKE_ENEMY_COOLDOWN,
-    SPIKE_SAFE_RADIUS, STOMP_TOLERANCE, STRIKE_COOLDOWN, TEXT_COLOR, TILE, TITLE, ZOMBIE_ROOM_CHANCE,
+    SPIKE_SAFE_RADIUS, STOMP_TOLERANCE, STRIKE_COOLDOWN, STRIKE_KNOCKBACK, ARROW_KNOCKBACK, TEXT_COLOR, TILE, TITLE, ZOMBIE_ROOM_CHANCE,
 )
 from .spikes import Spike, place_spikes
 
@@ -218,7 +218,7 @@ class Game:
                         if e.alive and e.HIT_BY_ARROWS and arrow.rect.colliderect(e.rect)), None)
             if hit:
                 hit.take_damage(ARROW_DAMAGE)
-                hit.vel.x += arrow.dir * 120
+                hit.vel.x += arrow.dir * ARROW_KNOCKBACK
                 arrow.alive = False
                 continue
             if not player.dead and arrow.rect.colliderect(player.hurtbox):
@@ -287,7 +287,7 @@ class Game:
         struck = [e for e in self.enemies if e.alive and e.rect.collidelist(hitboxes) != -1]
         for enemy in struck:
             enemy.take_damage(1)
-            enemy.vel.x += d.x * 200
+            enemy.vel.x += d.x * STRIKE_KNOCKBACK
             self.camera.add_shake(3)
         if struck:
             targets = []  # the swing was spent on enemies
