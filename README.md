@@ -68,6 +68,13 @@ For debugging, the HUD shows the door's tile position (its top-left cell) and ho
 - There are no audio files. `game/music.py` holds the score (chords, bass, trumpet lines and timpani per bar) and the instruments that synthesize them. The first launch renders it to `.cache/music/` in a background thread, in about 6 seconds, then fades it in. Later launches load the cached file. Editing `music.py` triggers a fresh render on the next launch. Run `.venv\Scripts\python -m game.music` to render it without starting the game.
 - Tuning: `MUSIC_VOLUME`, `MUSIC_FADE_IN`, `MUSIC_FADE_OUT` in `game/settings.py`. Tempo, echo and instrument levels are at the top of `game/music.py`.
 
+## Sound effects
+
+- Sword swing, explosions (TNT and zombie bodies), the skeleton's bow release, a soft jump chirp, a falling yelp when you take damage, a crunchy thwack when an enemy does, and a match being struck when you light TNT with a strike or an arrow does (TNT lit by a blast stays quiet under the boom). Like the music, they're synthesized in code (`game/sfx.py`), rendered in a fraction of a second at startup, each with 3 slight variations picked at random.
+- When one blast hits several enemies, only the nearest one makes the hit sound, so it doesn't stack into a roar.
+- Explosions, arrows, enemy hits and lit TNT are panned left/right by where they are on screen and get quieter with distance from you, going silent beyond `SFX_HEARING_RANGE`.
+- **M** mutes only the music; sound effects always play. Tuning: `SFX_VOLUME`, `SFX_HEARING_RANGE` in `game/settings.py`. Per-effect loudness is the `EFFECTS` table in `game/sfx.py`.
+
 ## Grid rules
 
 - Tiles are 32px. One screen is 30x17 tiles, and the level is 8x4 screens.

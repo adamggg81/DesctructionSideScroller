@@ -154,6 +154,8 @@ VINE_CHANCE = 0.2         # dirt or stone ceilings with a vine hanging from them
 MUSIC_VOLUME = 0.6          # 0-1. M mutes and unmutes in game
 MUSIC_FADE_IN = 2.0         # s the theme takes to fade in when it starts
 MUSIC_FADE_OUT = 0.5        # s it takes to fade out when the player dies
+SFX_VOLUME = 0.8            # 0-1, all sound effects
+SFX_HEARING_RANGE = 1400.0  # px: effects fade with distance from the player, silent past this
 
 # ---------------------------------------------------------------------- colors
 CAVE_BG = (42, 30, 24)

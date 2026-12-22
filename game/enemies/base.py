@@ -87,6 +87,7 @@ class Enemy(PhysicsBody):
         self.on_ground = False
         self.hit_wall = False   # set when horizontal movement was blocked this frame
         self.hurt_timer = 0.0   # brief white flash after taking damage
+        self.was_hurt = False   # took damage this frame (for its sound); the game clears it
         self.spike_cooldown = 0.0  # > 0 while spikes can't hurt it again
         self.prev_rect = self.rect.copy()  # where it was last frame: which side it touched a spike from
         self.projectiles = []   # things it fired this frame; the game collects them after update()
@@ -99,6 +100,7 @@ class Enemy(PhysicsBody):
     def take_damage(self, amount: int = 1):
         self.health -= amount
         self.hurt_timer = 0.12
+        self.was_hurt = True
         if self.health <= 0:
             self.alive = False
 

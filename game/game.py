@@ -9,6 +9,7 @@ from .effects import Effects
 from .exit_door import ExitDoor
 from .ladder import Ladder
 from .music import Music
+from .sfx import Sfx
 from .enemies import Arrow, Corpse, Enemy, Skeleton, Zombie
 from .level import EMPTY, TILE_TYPES, TNT, Level
 from .player import DIRECTIONS, Player
@@ -38,6 +39,7 @@ class Game:
         self.show_grid = False
         self.running = True
         self.music = Music()
+        self.sfx = Sfx()
         self.new_level()
 
     def new_level(self, seed: int | None = None):
@@ -135,6 +137,9 @@ class Game:
         crouch = keys[pygame.K_LSHIFT] or keys[pygame.K_RSHIFT]
         climb = (keys[pygame.K_s] or keys[pygame.K_DOWN]) - (keys[pygame.K_w] or keys[pygame.K_UP])
         self.player.update(dt, move, self.level, crouch, climb, self.ladders)
+        if self.player.jumped:
+            self.player.jumped = False
+            self.play_sound("jump")
 
         view = pygame.Rect(int(self.camera.pos.x), int(self.camera.pos.y), SCREEN_WIDTH, SCREEN_HEIGHT)
         # Enemies block each other. The rects are live, so each enemy sees where the ones
@@ -142,6 +147,8 @@ class Game:
         blockers = [e.rect for e in self.enemies if e.alive]
         for enemy in self.enemies:
             enemy.update(dt, self.level, self.player, view, blockers)
+            if enemy.projectiles:
+                self.play_sound("arrow", enemy.rect.center)
             self.arrows += enemy.projectiles
             enemy.projectiles.clear()
         self.check_enemy_contact()
@@ -238,6 +245,7 @@ class Game:
     def ignite(self, block: Tnt | None):
         if block and block.ignite():
             self.camera.add_shake(2)
+            self.play_sound("fuse", block.rect.center)
 
     @staticmethod
     def push_direction(spike: Spike, body: pygame.Rect, fallback: int) -> int:
@@ -289,6 +297,7 @@ class Game:
         self.arrows = [a for a in self.arrows if a.alive]
 
     def remove_defeated(self):
+        self.play_hit_sounds()
         for enemy in self.enemies:
             if not enemy.alive:
                 corpse = enemy.make_corpse()
@@ -298,6 +307,27 @@ class Game:
                     self.effects.debris(enemy.center, enemy.COLOR, 18)
                 self.enemies_defeated += 1
         self.enemies = [e for e in self.enemies if e.alive]
+
+    def play_hit_sounds(self):
+        """Sounds for this frame's damage. A blast can hit several enemies at once: they
+        get one sound, from the nearest, so it doesn't stack up into a roar."""
+        if self.player.was_hurt:
+            self.player.was_hurt = False
+            self.play_sound("player_hurt")
+        hit = [e for e in self.enemies if e.was_hurt]
+        if hit:
+            me = pygame.Vector2(self.player.rect.center)
+            nearest = min(hit, key=lambda e: me.distance_squared_to(e.rect.center))
+            self.play_sound("enemy_hurt", nearest.rect.center)
+            for enemy in hit:
+                enemy.was_hurt = False
+
+    def play_sound(self, name: str, where=None):
+        """Play a sound effect; one with a world position fades with distance and is panned."""
+        if where is None:
+            self.sfx.play(name)
+        else:
+            self.sfx.play(name, pygame.Vector2(where), pygame.Vector2(self.player.rect.center), self.camera.pos.x)
 
     def explode(self, cell: tuple[int, int], r: int, damage: int, knockback: float):
         """Blast every cell within r tiles of `cell` (a square: 3x3 at radius 1, 5x5 at radius 2):
@@ -314,6 +344,7 @@ class Game:
                                         TILE_TYPES[tile].color)
                     self.tiles_destroyed += 1
         self.effects.explosion(center, TILE * (r + 0.5))
+        self.play_sound("explosion", center)
         self.camera.add_shake(6 + 2 * r)
 
         if self.player.hurtbox.colliderect(blast):
@@ -330,6 +361,7 @@ class Game:
         """Hit enemies in front of the player; if there are none, break the first solid tile."""
         player = self.player
         player.start_strike(direction)
+        self.play_sound("strike")
         d = DIRECTIONS[direction]
         targets = player.strike_targets(direction)
 

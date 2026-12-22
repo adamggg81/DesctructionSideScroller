@@ -54,6 +54,7 @@ class Player:
         self.facing = 1
         self.coyote = 0.0
         self.jump_buffer = 0.0
+        self.jumped = False      # set on the frame a jump starts (for its sound); the game clears it
         self.move = 0
         self.strike_dir = "right"
         self.strike_timer = 0.0
@@ -62,6 +63,7 @@ class Player:
         self.regrab_delay = 0.0
         self.health = PLAYER_MAX_HEALTH
         self.invulnerable = 0.0
+        self.was_hurt = False    # set when a hit lands (for its sound); the game clears it
         self.stun = 0.0
         self.prev_bottom = self.rect.bottom  # used to tell a stomp from a side hit
         self.prev_rect = self.rect.copy()    # where it was last frame: which side it touched a spike from
@@ -98,6 +100,7 @@ class Player:
         away = 1 if self.rect.centerx >= from_x else -1
         self.vel.x = away * speed_x
         self.vel.y = vel_y
+        self.was_hurt = True
         return True
 
     def bounce(self):
@@ -179,6 +182,7 @@ class Player:
         if self.jump_buffer > 0 and self.coyote > 0:
             self.vel.y = -JUMP_SPEED
             self.jump_buffer = self.coyote = 0.0
+            self.jumped = True
             self.crouching = False
 
         self.vel.y = min(self.vel.y + GRAVITY * dt, MAX_FALL_SPEED)
@@ -195,6 +199,7 @@ class Player:
             self.climbing = None
             self.jump_buffer = 0.0
             self.vel.y = -JUMP_SPEED
+            self.jumped = True
             self.regrab_delay = LADDER_REGRAB_DELAY  # so a held W doesn't catch the ladder at once
             return False
         if move and not climb:              # step off sideways
