@@ -150,6 +150,11 @@ GRASS_CHANCE = 0.85       # dirt tops open to the cave when the level is made th
 MOSS_CHANCE = 0.35        # same for stone tops, with patchy moss
 VINE_CHANCE = 0.2         # dirt or stone ceilings with a vine hanging from them
 
+# ---------------------------------------------------------------------- music
+MUSIC_VOLUME = 0.6          # 0-1. M mutes and unmutes in game
+MUSIC_FADE_IN = 2.0         # s the theme takes to fade in when it starts
+MUSIC_FADE_OUT = 0.5        # s it takes to fade out when the player dies
+
 # ---------------------------------------------------------------------- colors
 CAVE_BG = (42, 30, 24)
 TEXT_COLOR = (240, 240, 240)

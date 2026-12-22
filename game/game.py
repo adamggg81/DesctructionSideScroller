@@ -8,6 +8,7 @@ from .camera import Camera
 from .effects import Effects
 from .exit_door import ExitDoor
 from .ladder import Ladder
+from .music import Music
 from .enemies import Arrow, Corpse, Enemy, Skeleton, Zombie
 from .level import EMPTY, TILE_TYPES, TNT, Level
 from .player import DIRECTIONS, Player
@@ -27,6 +28,7 @@ EXIT_KEYS = (pygame.K_w, pygame.K_UP)
 
 class Game:
     def __init__(self):
+        pygame.mixer.pre_init(44100, -16, 2, 1024)
         pygame.init()
         pygame.display.set_caption(TITLE)
         self.screen = pygame.display.set_mode((SCREEN_WIDTH, SCREEN_HEIGHT), pygame.SCALED | pygame.RESIZABLE)
@@ -35,6 +37,7 @@ class Game:
         self.big_font = pygame.font.Font(None, 72)
         self.show_grid = False
         self.running = True
+        self.music = Music()
         self.new_level()
 
     def new_level(self, seed: int | None = None):
@@ -42,6 +45,7 @@ class Game:
         self.player = Player(self.level.spawn)
         self.exit_door = ExitDoor(self.level.exit_cell)
         self.won = False
+        self.music.restart()
         self.ladders: list[Ladder] = []
         self.ladders_left = LADDER_START_COUNT
         self.camera = Camera(self.level.pixel_width, self.level.pixel_height)
@@ -90,6 +94,9 @@ class Game:
     def run(self):
         while self.running:
             dt = min(self.clock.tick(FPS) / 1000, MAX_DT)
+            if self.player.dead:
+                self.music.stop()
+            self.music.update()
             self.handle_events()
             self.update(dt)
             self.draw()
@@ -107,6 +114,8 @@ class Game:
                     self.new_level()
                 elif event.key == pygame.K_g:
                     self.show_grid = not self.show_grid
+                elif event.key == pygame.K_m:
+                    self.music.toggle_mute()
                 elif self.won:
                     continue
                 elif event.key in EXIT_KEYS and not self.player.dead and self.exit_door.contains(self.player.rect):

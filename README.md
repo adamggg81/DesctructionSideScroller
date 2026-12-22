@@ -26,6 +26,7 @@ pygame-ce is used because the original `pygame` package has no build for Python 
 - **Right mouse**: place a ladder (see below)
 - **W / Up** while standing in the yellow exit door: win the level
 - **G**: toggle the grid overlay
+- **M**: mute / unmute the music
 - **R**: generate a new level
 - **Esc**: quit
 
@@ -59,6 +60,13 @@ For debugging, the HUD shows the door's tile position (its top-left cell) and ho
 - TNT falls if you dig out what's under it, and lands on the next floor. A falling block rests on your head (or an enemy's) instead of passing through, and only becomes solid again once nobody stands in its cell.
 - Striking it, hitting it with an arrow, or catching it in any blast lights it. It flashes 3 times like an exploding body, then blows up. The blast reaches 2 tiles in every direction (5x5, `TNT_BLAST_RADIUS`), breaks destructible tiles, costs you or any enemy caught in it 1 heart (`TNT_BLAST_DAMAGE`), and lights any other TNT inside it, so TNT and bodies can chain.
 - Striking TNT lights it but doesn't break it, and uses up that swing.
+
+## Music
+
+- A looping underground theme in D minor, in the style of a 16-bit console: string ensemble, trumpets, pizzicato bass, timpani, cave drips and the console-style stereo echo. It runs about 50 seconds per loop.
+- The music fades out when you die and starts again from the top when a new level begins (**R**).
+- There are no audio files. `game/music.py` holds the score (chords, bass, trumpet lines and timpani per bar) and the instruments that synthesize them. The first launch renders it to `.cache/music/` in a background thread, in about 6 seconds, then fades it in. Later launches load the cached file. Editing `music.py` triggers a fresh render on the next launch. Run `.venv\Scripts\python -m game.music` to render it without starting the game.
+- Tuning: `MUSIC_VOLUME`, `MUSIC_FADE_IN`, `MUSIC_FADE_OUT` in `game/settings.py`. Tempo, echo and instrument levels are at the top of `game/music.py`.
 
 ## Grid rules
 
