@@ -88,6 +88,7 @@ class Enemy(PhysicsBody):
         self.facing = -1
         self.on_ground = False
         self.hit_wall = False   # set when horizontal movement was blocked this frame
+        self.terrain_hits = []  # tiles bumped sideways or overhead last frame (see apply_physics)
         self.hurt_timer = 0.0   # brief white flash after taking damage
         self.was_hurt = False   # took damage this frame (for its sound); the game clears it
         self.spike_cooldown = 0.0  # > 0 while spikes can't hurt it again

@@ -31,6 +31,7 @@ class Bat(Enemy):
     CONTACT_DAMAGE = 1
     STOMPABLE = True
     FLIES = True
+    DETOUR_TIME = 0.5  # s it keeps to a path after bumping into rock while flying straight
     COLOR = BODY
 
     def __init__(self, cell: tuple[int, int]):
@@ -45,6 +46,7 @@ class Bat(Enemy):
         self.retreat_timer = 0.0     # > 0 while backing off after touching the player
         self.path = []               # open cells to fly through when the player is out of sight
         self.replan_timer = 0.0
+        self.detour_timer = 0.0      # > 0 while it sticks to the path after bumping into rock
         self.anim = random.uniform(0, 10)
 
     # ------------------------------------------------------------------ AI
@@ -72,8 +74,14 @@ class Bat(Enemy):
                 target = pygame.Vector2(player.rect.center)         # nearly overhead: swoop
             else:
                 target = self._hover_point(level, player)           # get above them first
+            # Fly straight only if its whole body fits along the way. Bumping into rock anyway
+            # (rounding, or the player moving) puts it on a path for a moment.
+            if self.terrain_hits and not self.path:
+                self.detour_timer = self.DETOUR_TIME
+                self.replan_timer = 0.0
+            self.detour_timer = max(0.0, self.detour_timer - dt)
             waypoint = None
-            if self._clear_line(level, me, pygame.Vector2(player.rect.center)):
+            if self.detour_timer <= 0 and self._can_fly(level, target):
                 self.path = []
             else:
                 waypoint = self._follow_path(dt, level, player, me)
@@ -107,11 +115,16 @@ class Bat(Enemy):
             height += 1
         return pygame.Vector2(player.rect.centerx, player.rect.top - (height - 0.5) * TILE)
 
-    @staticmethod
-    def _clear_line(level, a: pygame.Vector2, b: pygame.Vector2) -> bool:
-        """No solid tile on the straight line from a to b."""
-        steps = max(1, int(a.distance_to(b) // 8))
-        return not any(level.is_solid_at(*a.lerp(b, i / steps)) for i in range(1, steps))
+    def _can_fly(self, level, target: pygame.Vector2) -> bool:
+        """Its body can slide straight from where it is to `target` without touching a solid tile."""
+        start = pygame.Vector2(self.rect.center)
+        steps = max(1, int(start.distance_to(target) // 8))
+        body = self.rect.copy()
+        for i in range(1, steps + 1):
+            body.center = start.lerp(target, i / steps)
+            if level.solid_rects(body):
+                return False
+        return True
 
     def _follow_path(self, dt, level, player, me: pygame.Vector2) -> pygame.Vector2 | None:
         """The center of the next cell on a path to the player, re-planned every so often."""
