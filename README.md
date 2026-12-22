@@ -59,3 +59,12 @@ For debugging, the HUD shows the door's tile position (its top-left cell) and ho
 - The player is 1 tile wide and 2 tiles tall, and a jump reaches 2 tiles.
 - Each strike destroys exactly one tile. Metal tiles (steel plates with rivets) can't be destroyed.
 - All tuning values are in `game/settings.py`.
+
+## Tile looks
+
+Purely cosmetic: collision always uses whole square tiles.
+
+- Edges that face open space get a dark rim. Corners that stick out are rounded (`TILE_CORNER_RADIUS`, `METAL_CORNER_RADIUS`), and inside corners where a floor meets a wall get a small curved fill-in (`TILE_FILLET_RADIUS`). Holes you dig are rounded the same way.
+- Dirt floors that are open when the level is made grow grass (`GRASS_CHANCE`), stone floors grow patchy moss (`MOSS_CHANCE`), and some ceilings have hanging vines (`VINE_CHANCE`, never over a ceiling spike). Faces you open by digging stay bare.
+- Mineral deposits (`ORE_VEINS`): copper near the top, gold anywhere, purple crystals deep down and only in stone. They are decoration for now.
+- The art lives in `game/tile_art.py`. Each cell's picture is cached by a key built from its tile, a texture variation and its 8 neighbours.

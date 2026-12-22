@@ -2,30 +2,18 @@
 
 import math
 import random
-from dataclasses import dataclass
 
 import pygame
 
 from .settings import (
-    CAVE_BG, LEVEL_COLS, LEVEL_ROWS, LEVEL_SCREENS_H, LEVEL_SCREENS_W, SPIKE_PIT_MAX_WIDTH, SPIKE_PITS,
-    SPIKE_SAFE_RADIUS, SPIKE_SPACING, TILE,
+    GRASS_CHANCE, LEVEL_COLS, LEVEL_ROWS, LEVEL_SCREENS_H, LEVEL_SCREENS_W, MOSS_CHANCE, ORE_VEINS,
+    SPIKE_PIT_MAX_WIDTH, SPIKE_PITS, SPIKE_SAFE_RADIUS, SPIKE_SPACING, TILE, VINE_CHANCE,
 )
-
-EMPTY, DIRT, STONE, METAL = 0, 1, 2, 3
-
-
-@dataclass(frozen=True)
-class TileType:
-    name: str
-    destructible: bool
-    color: tuple  # representative color, used for debris
-
-
-TILE_TYPES = {
-    DIRT: TileType("dirt", True, (134, 92, 58)),
-    STONE: TileType("stone", True, (118, 118, 126)),
-    METAL: TileType("metal", False, (150, 168, 190)),
-}
+from .tile_art import BASE_VARIANTS, EMPTY_VARIANTS, NEIGHBOURS, TileArt
+from .tiles import (  # noqa: F401  (tile ids and TILE_TYPES are imported from here by other modules)
+    COPPER, CRYSTAL, DIRT, EMPTY, FLORA_TOP_MASK, FLORA_VINE, GOLD, GRASS, METAL, MOSS, NO_ORE, STONE,
+    TILE_TYPES, TileType,
+)
 
 # Generation shape, in tiles
 TUNNEL_HEIGHT = 4      # side tunnels: room for a 2-tall player to hop 1-tile steps
@@ -45,7 +33,9 @@ class Level:
         self.grid = [[DIRT] * self.cols for _ in range(self.rows)]
         self.spawn = pygame.Vector2()
         self._generate(random.Random(self.seed))
-        self._art = _make_tile_art()
+        self._decorate(random.Random(self.seed ^ 0x5EED))  # own stream: decoration never shifts the layout
+        self._keys = [[None] * self.cols for _ in range(self.rows)]  # cached art key per cell
+        self._art = _shared_art()
 
     # ------------------------------------------------------------------ access
     def in_bounds(self, col: int, row: int) -> bool:
@@ -58,8 +48,23 @@ class Level:
         return self.grid[row][col]
 
     def set(self, col: int, row: int, tile: int):
-        if self.in_bounds(col, row):
+        if self.in_bounds(col, row) and self.grid[row][col] != tile:
             self.grid[row][col] = tile
+            if tile == EMPTY:
+                self.ore[row][col] = self.flora[row][col] = 0
+            self._invalidate(col, row)
+
+    def clear_flora(self, col: int, row: int):
+        """Remove the foliage on a tile, e.g. a vine that would hang over a ceiling spike."""
+        if self.in_bounds(col, row) and self.flora[row][col]:
+            self.flora[row][col] = 0
+            self._invalidate(col, row)
+
+    def _invalidate(self, col: int, row: int):
+        """A cell's art depends on its 8 neighbours, so a change redraws the 3x3 around it."""
+        for r in range(max(0, row - 1), min(self.rows, row + 2)):
+            for c in range(max(0, col - 1), min(self.cols, col + 2)):
+                self._keys[r][c] = None
 
     def is_solid(self, col: int, row: int) -> bool:
         return self.get(col, row) != EMPTY
@@ -185,6 +190,41 @@ class Level:
 
         self.exit_cell = self._place_exit(rng, nodes, nodes[(0, 0)])
         self.spike_pits = self._carve_pits(rng, (spawn_col, floor))
+
+    def _decorate(self, rng: random.Random):
+        """Cosmetic only: mineral deposits inside destructible tiles, and grass, moss and vines
+        on faces that are open at the start. Faces opened later by digging stay bare."""
+        cols, rows, g = self.cols, self.rows, self.grid
+        self.ore = [[NO_ORE] * cols for _ in range(rows)]
+        self.flora = [[0] * cols for _ in range(rows)]
+
+        for _ in range(ORE_VEINS):
+            cx, cy = rng.uniform(1, cols - 1), rng.uniform(1, rows - 1)
+            depth = cy / rows  # copper near the top, crystals deep down, gold anywhere
+            ore = rng.choices((COPPER, GOLD, CRYSTAL), weights=(1.2 - depth, 0.5, 1.6 * depth * depth))[0]
+            radius = rng.uniform(0.6, 1.5)
+            for row in range(int(cy - radius), int(cy + radius) + 1):
+                for col in range(int(cx - radius), int(cx + radius) + 1):
+                    if not (1 <= col < cols - 1 and 1 <= row < rows - 1):
+                        continue
+                    tile = g[row][col]
+                    if tile not in (DIRT, STONE) or (ore == CRYSTAL and tile != STONE):
+                        continue
+                    if (col + 0.5 - cx) ** 2 + (row + 0.5 - cy) ** 2 <= radius * radius:
+                        self.ore[row][col] = ore
+
+        for row in range(1, rows - 1):
+            for col in range(1, cols - 1):
+                tile = g[row][col]
+                if tile not in (DIRT, STONE):
+                    continue
+                if g[row - 1][col] == EMPTY:
+                    if tile == DIRT and rng.random() < GRASS_CHANCE:
+                        self.flora[row][col] = GRASS
+                    elif tile == STONE and rng.random() < MOSS_CHANCE:
+                        self.flora[row][col] = MOSS
+                if g[row + 1][col] == EMPTY and rng.random() < VINE_CHANCE:
+                    self.flora[row][col] |= FLORA_VINE
 
     def _carve_pits(self, rng, start) -> list[tuple[int, int]]:
         """Dig spike pits into flat stretches of floor: 1 tile deep and 1 to SPIKE_PIT_MAX_WIDTH
@@ -321,6 +361,39 @@ class Level:
                     self.grid[row][col] = tile
 
     # ----------------------------------------------------------------- drawing
+    def _variant(self, col: int, row: int) -> int:
+        """A stable pseudo-random number per cell, for picking texture variations."""
+        h = (col * 374761393 + row * 668265263 + self.seed * 2246822519) & 0xFFFFFFFF
+        h = ((h ^ (h >> 13)) * 1274126177) & 0xFFFFFFFF
+        return h ^ (h >> 16)
+
+    def _cell_key(self, col: int, row: int) -> tuple:
+        """Everything a cell's picture depends on; equal keys share one cached surface."""
+        tile = self.grid[row][col]
+        solid = self.is_solid
+        if tile != EMPTY:
+            mask = 0
+            for dc, dr, bit in NEIGHBOURS:
+                if solid(col + dc, row + dr):
+                    mask |= bit
+            top = self.flora[row][col] & FLORA_TOP_MASK if not mask & 1 else 0
+            variant = 0 if tile == METAL else self._variant(col, row) % BASE_VARIANTS
+            return tile, variant, self.ore[row][col], mask, top
+
+        n, s, w, e = solid(col, row - 1), solid(col, row + 1), solid(col - 1, row), solid(col + 1, row)
+        left, right = self.get(col - 1, row), self.get(col + 1, row)
+        fillets = (left if n and w and solid(col - 1, row - 1) else 0,
+                   right if n and e and solid(col + 1, row - 1) else 0,
+                   left if s and w and solid(col - 1, row + 1) else 0,
+                   right if s and e and solid(col + 1, row + 1) else 0)
+        grass, trim = 0, (False, False)
+        if s and row + 1 < self.rows:
+            grass = self.flora[row + 1][col] & FLORA_TOP_MASK
+            if grass:  # the tile below has a rounded corner where its side is open too
+                trim = (not solid(col - 1, row + 1), not solid(col + 1, row + 1))
+        vine = n and row > 0 and bool(self.flora[row - 1][col] & FLORA_VINE)
+        return EMPTY, self._variant(col, row) % EMPTY_VARIANTS, fillets, grass, trim, vine
+
     def draw(self, surface: pygame.Surface, offset: pygame.Vector2, show_grid=False):
         ox, oy = int(offset.x), int(offset.y)
         c0 = max(0, ox // TILE)
@@ -329,11 +402,13 @@ class Level:
         r1 = min(self.rows - 1, (oy + surface.get_height()) // TILE)
         art = self._art
         for row in range(r0, r1 + 1):
-            line = self.grid[row]
+            keys = self._keys[row]
             y = row * TILE - oy
             for col in range(c0, c1 + 1):
-                x = col * TILE - ox
-                surface.blit(art[line[col]], (x, y))
+                key = keys[col]
+                if key is None:
+                    key = keys[col] = self._cell_key(col, row)
+                surface.blit(art.get(key), (col * TILE - ox, y))
 
         if show_grid:
             color = (255, 255, 255, 40)
@@ -345,45 +420,12 @@ class Level:
             surface.blit(grid, (0, 0))
 
 
-def _make_tile_art() -> dict:
-    """Pre-render one surface per tile id (EMPTY gets the cave backdrop)."""
-    rng = random.Random(7)
-    art = {}
+_ART = None
 
-    bg = pygame.Surface((TILE, TILE))
-    bg.fill(CAVE_BG)
-    for _ in range(6):
-        shade = rng.choice(((34, 24, 20), (52, 38, 30)))
-        bg.fill(shade, (rng.randrange(TILE - 4), rng.randrange(TILE - 4), 4, 3))
-    art[EMPTY] = bg
 
-    dirt = pygame.Surface((TILE, TILE))
-    dirt.fill(TILE_TYPES[DIRT].color)
-    for _ in range(14):
-        shade = rng.choice(((110, 74, 46), (156, 112, 74)))
-        dirt.fill(shade, (rng.randrange(TILE - 3), rng.randrange(TILE - 3), 3, 3))
-    pygame.draw.rect(dirt, (100, 68, 42), dirt.get_rect(), 1)
-    art[DIRT] = dirt
-
-    stone = pygame.Surface((TILE, TILE))
-    stone.fill(TILE_TYPES[STONE].color)
-    for _ in range(4):
-        stone.fill((136, 136, 146), (rng.randrange(TILE - 8), rng.randrange(TILE - 6), 8, 5))
-    pygame.draw.line(stone, (88, 88, 96), (4, 22), (14, 16), 2)
-    pygame.draw.line(stone, (88, 88, 96), (18, 6), (26, 12), 2)
-    pygame.draw.rect(stone, (90, 90, 98), stone.get_rect(), 1)
-    art[STONE] = stone
-
-    # Metal: bevelled steel plate with rivets, so it's obviously unbreakable
-    metal = pygame.Surface((TILE, TILE))
-    metal.fill((122, 138, 158))
-    pygame.draw.line(metal, (196, 210, 228), (0, 0), (TILE - 1, 0), 2)
-    pygame.draw.line(metal, (196, 210, 228), (0, 0), (0, TILE - 1), 2)
-    pygame.draw.line(metal, (66, 76, 92), (0, TILE - 1), (TILE - 1, TILE - 1), 2)
-    pygame.draw.line(metal, (66, 76, 92), (TILE - 1, 0), (TILE - 1, TILE - 1), 2)
-    pygame.draw.line(metal, (150, 166, 186), (8, TILE - 8), (TILE - 8, 8), 3)
-    for x, y in ((6, 6), (TILE - 7, 6), (6, TILE - 7), (TILE - 7, TILE - 7)):
-        pygame.draw.circle(metal, (70, 80, 96), (x, y), 3)
-        pygame.draw.circle(metal, (210, 220, 235), (x - 1, y - 1), 1)
-    art[METAL] = metal
-    return art
+def _shared_art() -> TileArt:
+    """One art cache for the whole run: the pictures don't depend on the level."""
+    global _ART
+    if _ART is None:
+        _ART = TileArt()
+    return _ART

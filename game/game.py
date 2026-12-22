@@ -75,7 +75,12 @@ class Game:
         keep_clear = [self.player.rect.inflate(SPIKE_SAFE_RADIUS * TILE * 2, SPIKE_SAFE_RADIUS * TILE * 2),
                       self.exit_door.rect.inflate(TILE * 4, TILE * 2)]
         keep_clear += [e.rect.inflate(TILE * 4, TILE * 4) for e in self.enemies]
-        return place_spikes(self.level, rng, SPIKE_CEILING_RUNS, keep_clear)
+        spikes = place_spikes(self.level, rng, SPIKE_CEILING_RUNS, keep_clear)
+        for spike in spikes:
+            if not spike.points_up:  # no vine dangling through a ceiling spike
+                col, row = spike.cell
+                self.level.clear_flora(col, row - 1)
+        return spikes
 
     # ------------------------------------------------------------------- loop
     def run(self):

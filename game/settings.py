@@ -81,7 +81,7 @@ SKELETON_ROOM_CHANCE = 0.4     # rolled separately from the zombie, so a room ca
 ARROW_SPEED = 420.0            # px/s, level flight forever. Keep below TILE / MAX_DT (960)
 ARROW_DAMAGE = 1               # to the player or a zombie
 ARROW_HEIGHT = 56              # px above the skeleton's feet: hits a standing player, clears a crouching one
-ARROW_KNOCKBACK = 200.0  # sideways speed an arrow adds to the enemies it hits (up/down hits add none)
+ARROW_KNOCKBACK = 150.0  # sideways speed an arrow adds to the enemies it hits (up/down hits add none)
 
 # Bodies left behind by defeated enemies: crumple, flash, then explode
 CORPSE_CRUMPLE_TIME = 0.3    # seconds of the slump-to-the-floor animation
@@ -125,6 +125,18 @@ STRIKE_KNOCKBACK = 300.0  # sideways speed a sideways strike adds to the enemies
 CAMERA_DEADZONE_W = 96
 CAMERA_DEADZONE_H = 64
 CAMERA_LERP = 8.0
+
+# ---------------------------------------------------------------- tile looks
+# Cosmetic only: collision always uses whole square tiles.
+TILE_CORNER_RADIUS = 10   # px: rounding on solid corners that stick out into open space
+METAL_CORNER_RADIUS = 5   # metal plates get a tighter curve
+TILE_FILLET_RADIUS = 8    # px: curved fill-in where a floor meets a wall (inside corners). Keep it
+                          # small: entities are drawn over it, but it shouldn't hide their feet
+TILE_OUTLINE = 2          # px: dark rim along edges that face open space
+ORE_VEINS = 140           # mineral clusters per level: copper (shallow), gold, crystal (deep stone)
+GRASS_CHANCE = 0.85       # dirt tops open to the cave when the level is made that grow grass
+MOSS_CHANCE = 0.35        # same for stone tops, with patchy moss
+VINE_CHANCE = 0.2         # dirt or stone ceilings with a vine hanging from them
 
 # ---------------------------------------------------------------------- colors
 CAVE_BG = (42, 30, 24)
