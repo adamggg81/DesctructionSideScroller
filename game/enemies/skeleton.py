@@ -7,11 +7,12 @@ import random
 import pygame
 
 from ..settings import (
-    ARROW_HEIGHT, GRAVITY, MAX_DT, SKELETON_ACCEL, SKELETON_AIM_BUFFER, SKELETON_DRAW_TIME, SKELETON_FOLLOW_MARGIN,
+    ARROW_HEIGHT, GRAVITY, MAX_DT, SKELETON_ACCEL, SKELETON_AIM_BUFFER, SKELETON_DRAW_TIME,
+    SKELETON_EXPLOSIVE_CHANCE, SKELETON_FOLLOW_MARGIN,
     SKELETON_JUMP_COOLDOWN, SKELETON_JUMP_HEIGHT, SKELETON_JUMP_SPEED_X, SKELETON_KEEP_DISTANCE,
     SKELETON_LEDGE_PANIC_DISTANCE, SKELETON_SHOOT_COOLDOWN, SKELETON_SPEED, TILE,
 )
-from .arrow import Arrow
+from .arrow import Arrow, flash_color
 from .base import Enemy, approach
 
 BONE = (226, 222, 204)
@@ -38,6 +39,7 @@ class Skeleton(Enemy):
         self.facing = random.choice((-1, 1))
         self.cooldown = SKELETON_SHOOT_COOLDOWN * random.uniform(0.3, 0.6)  # first shot comes a bit sooner
         self.draw_timer = 0.0   # > 0 while drawing the bow; the arrow flies when it runs out
+        self.explosive_shot = False  # the arrow being drawn is a flashing, exploding one
         self.sees_player = False
         self.anim = random.uniform(0, 10)
         self.blockers = ()       # the other enemies' rects, kept from update() for looking ahead
@@ -81,6 +83,8 @@ class Skeleton(Enemy):
                     self.fire()
             elif self.on_ground and self.cooldown <= 0 and self.lined_up(player):
                 self.draw_timer = SKELETON_DRAW_TIME
+                # Picked now, not on release, so the arrow already flashes on the bow as a warning.
+                self.explosive_shot = random.random() < SKELETON_EXPLOSIVE_CHANCE
             elif abs(dx) < SKELETON_KEEP_DISTANCE * TILE:
                 target = -self.facing * SKELETON_SPEED  # back away
             elif self.near_screen_edge(view):
@@ -181,7 +185,7 @@ class Skeleton(Enemy):
         self.draw_timer = 0.0
         self.cooldown = SKELETON_SHOOT_COOLDOWN
         nock = self.rect.centerx + self.facing * 6
-        self.projectiles.append(Arrow(nock, self.arrow_y, self.facing))
+        self.projectiles.append(Arrow(nock, self.arrow_y, self.facing, self.explosive_shot))
 
     # ---------------------------------------------------------------- drawing
     def draw(self, surface, offset):
@@ -229,5 +233,9 @@ class Skeleton(Enemy):
         pygame.draw.line(surface, bone, shoulder, (bow_x, y), 3)      # bow arm
         if self.drawing:
             tip = bow_x + f * 8
-            pygame.draw.line(surface, (150, 105, 60), (string_x, y), (tip, y), 2)
-            pygame.draw.polygon(surface, (190, 195, 205), [(tip + f * 4, y), (tip, y - 3), (tip, y + 3)])
+            shaft, head = (150, 105, 60), (190, 195, 205)
+            if self.explosive_shot:
+                shaft = head = flash_color(SKELETON_DRAW_TIME - self.draw_timer)
+                pygame.draw.circle(surface, head, (tip + f, y), 5)
+            pygame.draw.line(surface, shaft, (string_x, y), (tip, y), 2)
+            pygame.draw.polygon(surface, head, [(tip + f * 4, y), (tip, y - 3), (tip, y + 3)])

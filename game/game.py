@@ -310,10 +310,16 @@ class Game:
 
     def update_arrows(self, dt: float):
         """Arrows fly level until they hit an enemy, the player or a tile, and stop at the first.
-        A destructible tile breaks; metal throws sparks."""
+        A destructible tile breaks; metal throws sparks. An explosive arrow blows up instead,
+        with the same blast as a zombie's body."""
         player = self.player
         for arrow in self.arrows:
             arrow.update(dt)
+            if arrow.explosive:
+                if self.arrow_touches_something(arrow):
+                    arrow.alive = False  # the blast does all the damage, including to what it hit
+                    self.explode(arrow.tip_cell, CORPSE_BLAST_RADIUS, CORPSE_BLAST_DAMAGE, CORPSE_BLAST_KNOCKBACK)
+                continue
             hit = next((e for e in self.enemies
                         if e.alive and e.HIT_BY_ARROWS and arrow.rect.colliderect(e.rect)), None)
             if hit:
@@ -347,6 +353,13 @@ class Game:
                     self.effects.sparks(pygame.Vector2(arrow.tip), pygame.Vector2(arrow.dir, 0))
                 arrow.alive = False
         self.arrows = [a for a in self.arrows if a.alive]
+
+    def arrow_touches_something(self, arrow) -> bool:
+        """True if the arrow is touching anything that stops arrows (see update_arrows)."""
+        return (any(e.alive and e.HIT_BY_ARROWS and arrow.rect.colliderect(e.rect) for e in self.enemies)
+                or (not self.player.dead and arrow.rect.colliderect(self.player.hurtbox))
+                or any(not t.in_grid and arrow.rect.colliderect(t.rect) for t in self.tnts)
+                or self.level.get(*arrow.tip_cell) != EMPTY)
 
     def remove_defeated(self):
         self.play_hit_sounds()

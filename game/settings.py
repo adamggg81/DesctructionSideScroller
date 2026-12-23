@@ -78,6 +78,9 @@ SKELETON_JUMP_SPEED_X = 200.0  # px/s backwards during that jump: enough to sail
 SKELETON_JUMP_COOLDOWN = 2.0   # seconds between backward jumps, so it isn't too hoppy
 SKELETON_LEDGE_PANIC_DISTANCE = 4  # tiles: backed up to a ledge, it jumps off if the player gets this close
 SKELETON_ROOM_CHANCE = 0.4     # rolled separately from the zombie, so a room can get both
+SKELETON_EXPLOSIVE_CHANCE = 1 / 5  # chance each shot is a flashing arrow that explodes on contact, with the
+                               # same blast as a zombie's body (CORPSE_BLAST_*)
+EXPLOSIVE_ARROW_FLASH_INTERVAL = 0.12  # s between flashes of that arrow, on the bow and in flight
 ARROW_SPEED = 420.0            # px/s, level flight forever. Keep below TILE / MAX_DT (960)
 ARROW_DAMAGE = 1               # to the player or a zombie
 ARROW_HEIGHT = 56              # px above the skeleton's feet: hits a standing player, clears a crouching one
