@@ -20,7 +20,7 @@ pygame-ce is used because the original `pygame` package has no build for Python 
 ## Controls
 
 - **A / D** or arrow keys: move
-- **Space**: jump (hold for a higher jump, up to 2 tiles)
+- **Space**: jump (hold for a higher jump, up to 2 tiles). In deep water, tap to swim up
 - **Shift**: crouch (only on the ground; you can turn around but not walk). Crouching lowers your hitbox from 64px to 48px (`PLAYER_CROUCH_HEIGHT`), low enough to duck under skeleton arrows
 - **J** or **left mouse**: swing the sword top-to-bottom in the direction you face. It reaches both tiles beside you but breaks only one per swing: the upper one first, then the lower. Crouching flips that to lower first. Hold **W** to strike up or **S** to strike down. Enemies are hit up to 1.5 tiles away (`STRIKE_REACH` sideways, `STRIKE_VERTICAL_REACH` up and down), but never through a solid tile, and tiles only break when right next to you
 - **Right mouse**: place a ladder (see below)
@@ -82,7 +82,8 @@ For debugging, the HUD shows the door's tile position (its top-left cell) and ho
 
 - Up to 14 pools (`WATER_POOLS`), each 3-6 tiles wide and 2-4 deep, are dug into cave floors. Their sides and bottom are always breakable: open one and the water pours out, spreads and settles. Thin films dry up.
 - Moving water carries you and enemies along like a conveyor belt: faster with the current, slower against it, drifting if you stand still. It fades as the water settles. A strong current (`WATER_PUSH_MAX`, 120 px/s) outpaces zombies and sweeps them away.
-- You're in water once it reaches 12px above your feet (`WATER_MIN_DEPTH`). Puddles and waterfalls don't count, and there's no push on a ladder. There's no swimming yet.
+- You're in water once it reaches 12px above your feet (`WATER_MIN_DEPTH`). Puddles and waterfalls don't count, and there's no push on a ladder.
+- **Swimming:** in water at least 32px deep (`SWIM_MIN_DEPTH`, half your height), each press of **Space** is a stroke that lifts you about 1.25 tiles (`SWIM_STROKE_SPEED`), and you sink slowly between strokes. With your head above water a press is a full jump, so you can leap out.
 - In water, gravity is weaker (`WATER_GRAVITY`) and nothing sinks faster than 150 px/s (`WATER_SINK_SPEED`), so jumps from deep water go higher and falls into it are cushioned. This applies to you and to walking enemies; bodies, TNT and spikes still fall normally.
 - With the grid on (**G**), everything with water at its feet shows the depth, the current's speed (negative is left) and an arrow for the push.
 - `game/water.py` simulates 8px cells that each hold an amount of water. Still water isn't simulated, so it costs nothing until a tile next to it changes. A very large flood slows down rather than lowering the frame rate (`WATER_CELL_BUDGET`).

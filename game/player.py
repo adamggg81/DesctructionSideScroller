@@ -10,7 +10,7 @@ from .settings import (
     HURT_KNOCKBACK, HURT_STUN_TIME, INVULNERABLE_TIME, JUMP_BUFFER, JUMP_CUT,
     JUMP_SPEED, PLAYER_CROUCH_HEIGHT, PLAYER_H_TILES, PLAYER_MAX_HEALTH,
     PLAYER_W_TILES, RUN_SPEED, STOMP_BOUNCE, STRIKE_REACH, STRIKE_SHOW_TIME, STRIKE_VERTICAL_REACH,
-    STRIKE_VERTICAL_VISUAL_REACH, STRIKE_VISUAL_REACH, TILE,
+    STRIKE_VERTICAL_VISUAL_REACH, STRIKE_VISUAL_REACH, SWIM_HEAD_CLEAR, SWIM_MIN_DEPTH, SWIM_STROKE_SPEED, TILE,
 )
 from .wading import Wading
 
@@ -56,6 +56,7 @@ class Player:
         self.coyote = 0.0
         self.jump_buffer = 0.0
         self.jumped = False      # set on the frame a jump starts (for its sound); the game clears it
+        self.stroking = False    # rising from a swim stroke, which letting go of jump doesn't cut short
         self.move = 0
         self.strike_dir = "right"
         self.strike_timer = 0.0
@@ -116,7 +117,7 @@ class Player:
         self.jump_buffer = JUMP_BUFFER
 
     def release_jump(self):
-        if self.vel.y < 0 and not self.climbing:
+        if not self.stroking and self.vel.y < 0 and not self.climbing:
             self.vel.y *= JUMP_CUT
 
     def try_grab(self, ladders, level, direction: int) -> bool:
@@ -186,14 +187,28 @@ class Player:
             self.jump_buffer = self.coyote = 0.0
             self.jumped = True
             self.crouching = False
+            self.stroking = False
+        elif self.jump_buffer > 0 and self.wading.depth >= SWIM_MIN_DEPTH:
+            self._swim()
 
         self.vel.y = self.wading.fall(self.vel.y, dt)
+        if self.vel.y >= 0:
+            self.stroking = False
 
         # The current is added to the move, not to vel: friction would eat it, or it would build up
         self._move_x((self.vel.x + self.wading.push) * dt, level)
         self._move_y(self.vel.y * dt, level)
         self.on_ground = bool(level.solid_rects(self.rect.move(0, 1)))
         self._advance_timers(dt)
+
+    def _swim(self):
+        """One stroke up. The speed is set, not added, so mashing jump can't build it up. With
+        the head out of the water it's a full jump instead, enough to leap out onto a ledge."""
+        at_surface = self.wading.depth <= self.rect.height - SWIM_HEAD_CLEAR
+        self.vel.y = min(self.vel.y, -(JUMP_SPEED if at_surface else SWIM_STROKE_SPEED))
+        self.jump_buffer = 0.0
+        self.stroking = True
+        self.jumped = at_surface  # only the leap makes the jump sound
 
     def _climb(self, dt: float, move: int, climb: int, level) -> bool:
         """Move on the ladder. Returns False if the player let go and normal physics should run."""
