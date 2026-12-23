@@ -84,13 +84,15 @@ class Level:
             return METAL
         return self.grid[row][col]
 
-    def set(self, col: int, row: int, tile: int):
+    def set(self, col: int, row: int, tile: int, move_water: bool = True):
+        """Change a tile. `move_water=False` leaves the water to the caller (see Water.block_moved)."""
         if self.in_bounds(col, row) and self.grid[row][col] != tile:
             self.grid[row][col] = tile
             if tile == EMPTY:
                 self.ore[row][col] = self.flora[row][col] = 0
             self._invalidate(col, row)
-            self.water.tile_changed(col, row)
+            if move_water:
+                self.water.tile_changed(col, row)
 
     def clear_flora(self, col: int, row: int):
         """Remove the foliage on a tile, e.g. a vine that would hang over a ceiling spike."""

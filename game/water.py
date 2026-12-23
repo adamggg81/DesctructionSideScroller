@@ -88,8 +88,26 @@ class Water:
         for k in cells:
             self.active.update((k, k - 1, k + 1, k - self.width))
 
+    def block_moved(self, before: pygame.Rect, now: pygame.Rect):
+        """A solid block slid sideways. Only water cells it covers completely are solid; the block
+        is drawn over the ones it partly covers, so no gap shows around it."""
+        old, new = self._covered(before), self._covered(now)
+        for k in old - new:
+            self.solid[k] = 0
+        for k in new - old:
+            self.solid[k] = 1
+        for k in new - old:
+            self._push_up(k)
+        for k in old ^ new:
+            self.active.update((k, k - 1, k + 1, k - self.width))
+
+    def _covered(self, rect: pygame.Rect) -> set[int]:
+        """The water cells lying wholly inside `rect`."""
+        return {r * self.width + c for r in range(-(-rect.top // CELL), rect.bottom // CELL)
+                for c in range(-(-rect.left // CELL), rect.right // CELL)}
+
     def _push_up(self, k: int):
-        """Move the water in a cell that just became solid (TNT landing in a pool) to the
+        """Move the water in a cell that just became solid (TNT moving into a pool) to the
         first room above it. Lost if there is none."""
         rest, self.amount[k] = self.amount[k], 0.0
         top = k // self.width // N * N * self.width + k % self.width  # the tile's top cell
@@ -367,7 +385,10 @@ class Water:
         rounds off corners that stick out, which both look like a gap next to water. This repeats
         the water beside them over the rim and into the corner. Grass has no rim, so it's left alone."""
         level = self.level
-        solid = level.is_solid
+
+        def solid(c, r):  # as in the tile art, tiles keep their edges beside TNT
+            return level.get(c, r) in TILE_TYPES
+
         for row in range((drawn.top + oy) // TILE, (drawn.bottom - 1 + oy) // TILE + 1):
             for col in range((drawn.left + ox) // TILE, (drawn.right - 1 + ox) // TILE + 1):
                 tile = level.get(col, row)

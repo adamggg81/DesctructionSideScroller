@@ -298,11 +298,11 @@ class Game:
 
         for block in self.tnts:
             if block.slide_dir:
-                left_over = block.slide(TNT_PUSH_SPEED * dt)
+                left_over = block.slide(TNT_PUSH_SPEED * dt, self.level)
                 # Still being pushed: straight on into the next cell, without a hitch
                 if block is pushed and not block.slide_dir and self.can_push(block, move):
                     block.start_slide(move, self.level)
-                    block.slide(left_over)
+                    block.slide(left_over, self.level)
         self.level.sliding = [t.rect for t in self.tnts if t.slide_dir]
 
     def tnt_against_player(self, move: int) -> Tnt | None:
@@ -341,6 +341,8 @@ class Game:
             if block.update(dt, self.level, floor_cells, bodies):
                 if block.in_grid:
                     self.level.set(*block.cell, EMPTY)
+                    if block.slide_dir:  # let water back into the part of the cell it was leaving
+                        self.level.water.tile_changed(block.col - block.slide_dir, block.cell[1])
                 cell = block.rect.centerx // TILE, block.cell[1]  # where it's seen, even mid-slide
                 self.explode(cell, TNT_BLAST_RADIUS, TNT_BLAST_DAMAGE, TNT_BLAST_KNOCKBACK)
                 self.effects.debris(pygame.Vector2(block.rect.center), tnt_art.COLOR, 10)
@@ -559,6 +561,9 @@ class Game:
                 arrow.draw(self.screen, offset)
         self.player.draw(self.screen, offset)
         self.level.water.draw(self.screen, offset)  # over the bodies, so they look submerged
+        for block in self.tnts:
+            if block.slide_dir and block.rect.colliderect(view):
+                block.draw(self.screen, offset)  # again, over the water cells it only partly covers
         self.effects.draw(self.screen, offset)
         if self.show_grid:
             self._draw_currents(offset)
