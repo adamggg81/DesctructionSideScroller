@@ -94,7 +94,7 @@ BAT_WAKE_MAX_DEPTH = 7      # tiles: ...and no more than this far below (so it d
                              # several floors of rock); set very high to drop the limit
 BAT_HOVER_HEIGHT = 3         # tiles above the player's head it tries to fly to (lower under a ceiling)
 BAT_DIVE_RANGE = 1.5         # tiles: once this close sideways, it swoops straight at the player
-BAT_RETREAT_TIME = 0.6       # s it flutters back up after touching the player
+BAT_RETREAT_TIME = 0.6       # s it flutters back up after touching the player, or when it's about to touch water
 BAT_PATH_RANGE = 30          # tiles: with no clear line to the player it flies a path around the
                              # rock, searched this far out; beyond that it just pushes straight at them
 BAT_REPLAN_TIME = 0.4        # s between path searches
@@ -136,6 +136,35 @@ TNT_FLASH_TIME = 0.15        # ...each lasting this long, then explodes (same rh
 TNT_BLAST_RADIUS = 2         # tiles reached in every direction: 2 = 5x5
 TNT_BLAST_DAMAGE = 1         # to the player and to enemies anywhere in the blast
 TNT_BLAST_KNOCKBACK = 300.0  # sideways speed given to enemies caught in the blast
+
+# ---------------------------------------------------------------------- water
+WATER_POOLS = 14                # pools dug into cave floors per level (fewer if they don't fit)
+WATER_POOL_WIDTH = (3, 6)       # tiles, narrowest and widest
+WATER_POOL_DEPTH = (2, 4)       # tiles, shallowest and deepest
+WATER_POOL_SPACING = 6          # tiles kept between pools
+WATER_SAFE_RADIUS = 8           # tiles around the player's start kept free of pools
+WATER_CELLS_PER_TILE = 4        # water is simulated in cells this many to a tile (4 = 8px). Must divide TILE;
+                                # smaller cells look finer, but cost more and make water fall slower
+WATER_STEPS_PER_SECOND = 60     # falling water drops one cell per step (60 = 480 px/s)
+WATER_FLOW_REACH = 8            # cells: how far along water evens out in one step. Lower is thicker, like syrup
+WATER_CELL_BUDGET = 1500        # moving cells per step before a flood slows down to protect the frame rate
+WATER_THIN = 0.375              # water on a floor shallower than this part of a cell (3px) evaporates...
+WATER_EVAPORATE = 0.15          # ...losing this much of a cell per second
+WATER_MIN_DEPTH = 12            # px of water above its feet before a body counts as in water
+WATER_EXIT_MARGIN = 4           # px less than that before it counts as out again
+WATER_PUSH = 1.0                # how much of the water's speed is added to a body in it, like a conveyor belt
+WATER_PUSH_MAX = 120.0          # px/s, the most it adds. Above ZOMBIE_SPEED, so a strong current sweeps zombies along
+WATER_GRAVITY = 0.75             # gravity in water, as a part of GRAVITY. Lower means higher jumps from deep water
+WATER_SINK_SPEED = 150.0        # px/s, the fastest a body sinks (falling through air tops out at MAX_FALL_SPEED)
+WATER_DRAG = 3000.0             # px/s^2: how hard water brakes a body that falls in faster than that
+SWIM_MIN_DEPTH = 32             # px of water above the player's feet before jump swims (shallower: jumps from the ground only)
+SWIM_STROKE_SPEED = 300.0       # px/s upward set by each press of jump while underwater (about 1.25 tiles a stroke)
+SWIM_HEAD_CLEAR = 8             # px of the player's top out of the water that make a press a full jump, to leap out
+WATER_MIN_FLOW = 8.0            # px/s: water moving slower than this counts as still
+WATER_FLOW_SMOOTHING = 0.2      # s over which the water's speed is averaged
+WATER_COLOR_SHALLOW = (70, 150, 215, 135)  # red, green, blue, opacity (0-255)
+WATER_COLOR_DEEP = (22, 62, 135, 185)
+WATER_SURFACE_COLOR = (175, 225, 250, 210)
 
 # ---------------------------------------------------------------------- ladders
 LADDER_START_COUNT = 5       # ladders in the inventory at the start of each level

@@ -1,4 +1,4 @@
-"""Short-lived visuals: debris and metal sparks."""
+"""Short-lived visuals: debris, metal sparks, explosions and water splashes."""
 
 import random
 
@@ -46,6 +46,13 @@ class Effects:
             vel = pygame.Vector2(random.uniform(-90, 90), random.uniform(-260, -60))
             gray = random.randint(60, 100)
             self.particles.append(Particle(center, vel, random.uniform(0.5, 0.9), (gray, gray, gray), random.randint(6, 10)))
+
+    def splash(self, point):
+        """A few droplets hopping up where falling water lands."""
+        for _ in range(2):
+            vel = pygame.Vector2(random.uniform(-90, 90), random.uniform(-190, -60))
+            color = random.choice(((120, 185, 230), (90, 160, 220), (190, 230, 250)))
+            self.particles.append(Particle(point, vel, random.uniform(0.2, 0.45), color, random.randint(2, 4)))
 
     def update(self, dt, level):
         for p in self.particles:

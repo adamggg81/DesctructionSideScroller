@@ -20,12 +20,12 @@ pygame-ce is used because the original `pygame` package has no build for Python 
 ## Controls
 
 - **A / D** or arrow keys: move
-- **Space**: jump (hold for a higher jump, up to 2 tiles)
+- **Space**: jump (hold for a higher jump, up to 2 tiles). In deep water, tap to swim up
 - **Shift**: crouch (only on the ground; you can turn around but not walk). Crouching lowers your hitbox from 64px to 48px (`PLAYER_CROUCH_HEIGHT`), low enough to duck under skeleton arrows
 - **J** or **left mouse**: swing the sword top-to-bottom in the direction you face. It reaches both tiles beside you but breaks only one per swing: the upper one first, then the lower. Crouching flips that to lower first. Hold **W** to strike up or **S** to strike down. Enemies are hit up to 1.5 tiles away (`STRIKE_REACH` sideways, `STRIKE_VERTICAL_REACH` up and down), but never through a solid tile, and tiles only break when right next to you
 - **Right mouse**: place a ladder (see below)
 - **W / Up** while standing in the yellow exit door: win the level
-- **G**: toggle the grid overlay
+- **G**: toggle the grid overlay (also shows water currents)
 - **M**: mute / unmute the music
 - **R**: generate a new level (in a test level: restart it)
 - **1-9**: load a test level; **0**: back to random levels (see Test levels below)
@@ -36,13 +36,15 @@ pygame-ce is used because the original `pygame` package has no build for Python 
 Small hand-made levels for playtesting specific situations, defined as ASCII maps in `game/test_levels.py`. Load one with the number keys in game (**0** goes back to random levels, **R** restarts the current one), or start in one with `.venv\Scripts\python main.py --test 2` (or `--test snag_tiles`; `--help` lists them).
 
 1. `wall_detour`: a bat behind a wall has to fly down and under it to reach you.
-2. `snag_tiles`: single tiles and short pillars at the bat's hover height (the bat used to get stuck on these).
-3. `wake_range`: bats 6, 9 and 14 tiles away, and one up a shaft too high above you to wake until you climb.
-4. `strike_reach`: bats overhead in a tall room for practicing up-strikes, and a nook with a 1-tile roof that strikes must not reach through.
-5. `winding_tunnel`: a bat in a sealed cave above you, joined to your room only by a winding 1-tile tunnel.
-6. `mixed`: bats with a zombie, a skeleton, TNT and spikes.
+2. `crazy_tnt`: rows of TNT right next to you.
+3. `snag_tiles`: single tiles and short pillars at the bat's hover height (the bat used to get stuck on these).
+4. `wake_range`: bats 6, 9 and 14 tiles away, and one up a shaft too high above you to wake until you climb.
+5. `strike_reach`: bats overhead in a tall room for practicing up-strikes, and a nook with a 1-tile roof that strikes must not reach through.
+6. `winding_tunnel`: a bat in a sealed cave above you, joined to your room only by a winding 1-tile tunnel.
+7. `mixed`: bats with a zombie, a skeleton, TNT and spikes.
+8. `water`: a pool to drain through its wall, one overhead to break from below, and one with TNT against its wall.
 
-The map legend is at the top of `game/test_levels.py`: one character per tile (`.` open, `#` dirt, `S` stone, `M` metal, `T` TNT, `^`/`v` floor/ceiling spikes, `P` player, `E` exit door, `Z` zombie, `K` skeleton, `B` bat). Maps get a metal border and are padded to at least a screen. Test levels place only what their map shows: no random enemies, ceiling spikes or TNT. To add one, append it to `LEVELS`; it gets the next number key.
+The map legend is at the top of `game/test_levels.py`: one character per tile (`.` open, `#` dirt, `S` stone, `M` metal, `T` TNT, `^`/`v` floor/ceiling spikes, `P` player, `E` exit door, `Z` zombie, `K` skeleton, `B` bat, `~` water). Maps get a metal border and are padded to at least a screen. Test levels place only what their map shows: no random enemies, ceiling spikes or TNT. To add one, append it to `LEVELS`; it gets the next number key.
 
 ## Winning
 
@@ -63,7 +65,7 @@ For debugging, the HUD shows the door's tile position (its top-left cell) and ho
 - You have 5 hearts. Touching an enemy costs 1 heart, knocks you back, and makes you invulnerable for 1 second.
 - **Zombie** (1 HP): slower than you. It chases you while it's on your screen and keeps chasing for 1.5s after it leaves, walking straight off ledges to get to you. Defeat it by landing on its head (you bounce off) or with a sword strike. A defeated zombie crumples to the floor, flashes 3 times (every 0.5s), then explodes. The blast covers the 3x3 cells around where its body lies (set `CORPSE_BLAST_RADIUS` in `game/settings.py` to 2 for 5x5, and so on): it breaks every destructible tile there (including the floor under it), and costs 1 heart to you or any enemy caught in it. Enemies killed by a blast leave their own exploding bodies, so blasts can chain.
 - **Skeleton** (1 HP): an archer that keeps its distance. While it's on your screen it always faces you, and if you're within 10 tiles (`SKELETON_KEEP_DISTANCE`) it backs away, slower than you can run. If you get far enough away that it's within 3 tiles of the edge of the screen (`SKELETON_FOLLOW_MARGIN`), it walks toward you instead so it doesn't lose sight of you. While following it never jumps: it stops at ledges, walls and other enemies. It won't walk off a ledge, but if you get within 3 tiles of it (horizontally) while it's backed up to one, it jumps backwards off the edge to escape (`SKELETON_LEDGE_PANIC_DISTANCE`). If it backs into a wall or another enemy, it jumps backwards (3 tiles high) to try to clear it, which can carry it off a ledge by accident. It jumps at most once every 2s (`SKELETON_JUMP_COOLDOWN`). If terrain stops a jump, it remembers that spot and won't jump there again while the tiles that blocked it are still standing; break one and it will try again. A jump blocked by an enemy isn't remembered, since enemies move. So you can still corner it against a tall wall. When you're level with its bow, or within 2 tiles above or below that (`SKELETON_AIM_BUFFER`), it stops, draws for 0.5s (`SKELETON_DRAW_TIME`, your warning), and fires. After each shot it waits 2s (`SKELETON_SHOOT_COOLDOWN`) before drawing again. It aims at your standing height, so crouching ducks the arrow. Defeat it with a stomp or a strike; it bursts into bone fragments instead of leaving an exploding body.
-- **Bat** (1 HP): hangs upside down from a cave ceiling, asleep. It wakes with a squeak when you pass underneath it, within 8 tiles sideways (`BAT_WAKE_RANGE`) and no more than 7 tiles below (`BAT_WAKE_MAX_DEPTH`, so it doesn't wake through several floors of rock), or when the tile it hangs from is destroyed. Once awake it flies (no gravity) and chases you forever, a little slower than you run (`BAT_SPEED`). It heads for a spot 3 tiles above your head (`BAT_HOVER_HEIGHT`, lower if a ceiling is in the way), and once it's within 1.5 tiles of you sideways (`BAT_DIVE_RANGE`) it swoops straight down at you. After touching you it flutters back up for 0.6s (`BAT_RETREAT_TIME`) before coming round again. When rock blocks its line to you, it flies a path through open tiles, searched up to 30 tiles out (`BAT_PATH_RANGE`). Defeat it with a stomp, a strike or a skeleton's arrow; it bursts instead of leaving an exploding body.
+- **Bat** (1 HP): hangs upside down from a cave ceiling, asleep. It wakes with a squeak when you pass underneath it, within 8 tiles sideways (`BAT_WAKE_RANGE`) and no more than 7 tiles below (`BAT_WAKE_MAX_DEPTH`, so it doesn't wake through several floors of rock), or when the tile it hangs from is destroyed. Once awake it flies (no gravity) and chases you forever, a little slower than you run (`BAT_SPEED`). It heads for a spot 3 tiles above your head (`BAT_HOVER_HEIGHT`, lower if a ceiling is in the way), and once it's within 1.5 tiles of you sideways (`BAT_DIVE_RANGE`) it swoops straight down at you. After touching you it flutters back up for 0.6s (`BAT_RETREAT_TIME`) before coming round again. It does the same when it's about to touch water, so it keeps dipping toward you while you're in a pool without following you in. If water catches it anyway, it wakes up and gets out first, by the nearest way if there's rock overhead. Waterfalls don't bother it. When rock blocks its line to you, it flies a path through open tiles, searched up to 30 tiles out (`BAT_PATH_RANGE`). Defeat it with a stomp, a strike or a skeleton's arrow; it bursts instead of leaving an exploding body.
 - **Arrows** fly level forever and stop at the first thing they hit: you lose 1 heart, a zombie takes 1 damage, and a tile breaks (metal throws sparks instead). Arrows pass through skeletons. A skeleton keeps shooting while you're behind a wall, so it can dig its way through to you. Tuning: `ARROW_SPEED`, `ARROW_DAMAGE`, `ARROW_HEIGHT`. About 1 shot in 20 (`SKELETON_EXPLOSIVE_CHANCE`) is a **flashing arrow**, which already flashes while the bow is drawn. It explodes on the first thing it hits, with the same blast as a zombie's body (`CORPSE_BLAST_RADIUS`). That blast hurts skeletons too, including the one that fired it if it's close enough.
 - Each room other than the start rolls separately for a zombie (70%) and a skeleton (40%, `SKELETON_ROOM_CHANCE`), so a room can have both. Half the rooms (`BAT_ROOM_CHANCE`) also get a bat on the ceiling.
 - Enemies are solid to each other: they can't walk through one another, and one that falls onto another lands on its head.
@@ -75,6 +77,17 @@ For debugging, the HUD shows the door's tile position (its top-left cell) and ho
 - TNT falls if you dig out what's under it, and lands on the next floor. A falling block rests on your head (or an enemy's) instead of passing through, and only becomes solid again once nobody stands in its cell.
 - Striking it, hitting it with an arrow, or catching it in any blast lights it. It flashes 3 times like an exploding body, then blows up. The blast reaches 2 tiles in every direction (5x5, `TNT_BLAST_RADIUS`), breaks destructible tiles, costs you or any enemy caught in it 1 heart (`TNT_BLAST_DAMAGE`), and lights any other TNT inside it, so TNT and bodies can chain.
 - Striking TNT lights it but doesn't break it, and uses up that swing.
+
+## Water
+
+- Up to 14 pools (`WATER_POOLS`), each 3-6 tiles wide and 2-4 deep, are dug into cave floors. Their sides and bottom are always breakable: open one and the water pours out, spreads and settles. Thin films dry up.
+- Moving water carries you and enemies along like a conveyor belt: faster with the current, slower against it, drifting if you stand still. It fades as the water settles. A strong current (`WATER_PUSH_MAX`, 120 px/s) outpaces zombies and sweeps them away.
+- You're in water once it reaches 12px above your feet (`WATER_MIN_DEPTH`). Puddles and waterfalls don't count, and there's no push on a ladder.
+- **Swimming:** in water at least 32px deep (`SWIM_MIN_DEPTH`, half your height), each press of **Space** is a stroke that lifts you about 1.25 tiles (`SWIM_STROKE_SPEED`), and you sink slowly between strokes. With your head above water a press is a full jump, so you can leap out.
+- In water, gravity is weaker (`WATER_GRAVITY`) and nothing sinks faster than 150 px/s (`WATER_SINK_SPEED`), so jumps from deep water go higher and falls into it are cushioned. This applies to you and to walking enemies; bodies, TNT and spikes still fall normally.
+- With the grid on (**G**), everything with water at its feet shows the depth, the current's speed (negative is left) and an arrow for the push.
+- `game/water.py` simulates 8px cells that each hold an amount of water. Still water isn't simulated, so it costs nothing until a tile next to it changes. A very large flood slows down rather than lowering the frame rate (`WATER_CELL_BUDGET`).
+- Tuning: the `WATER_*` values in `game/settings.py`.
 
 ## Music
 

@@ -8,20 +8,22 @@ import pygame
 from .settings import (
     GRASS_CHANCE, LEVEL_COLS, LEVEL_ROWS, LEVEL_SCREENS_H, LEVEL_SCREENS_W, MOSS_CHANCE, ORE_VEINS,
     SPIKE_PIT_MAX_WIDTH, SPIKE_PITS, SPIKE_SAFE_RADIUS, SPIKE_SPACING, TILE, TNT_BURIED, TNT_ON_FLOOR,
-    TNT_SAFE_RADIUS, TNT_SPACING, VINE_CHANCE,
+    TNT_SAFE_RADIUS, TNT_SPACING, VINE_CHANCE, WATER_POOL_DEPTH, WATER_POOL_SPACING, WATER_POOL_WIDTH, WATER_POOLS,
+    WATER_SAFE_RADIUS,
 )
 from .tile_art import BASE_VARIANTS, EMPTY_VARIANTS, NEIGHBOURS, TileArt
 from .tiles import (  # noqa: F401  (tile ids and TILE_TYPES are imported from here by other modules)
     COPPER, CRYSTAL, DIRT, EMPTY, FLORA_TOP_MASK, FLORA_VINE, GOLD, GRASS, METAL, MOSS, NO_ORE, STONE,
     TILE_TYPES, TNT, TileType,
 )
+from .water import Water
 
 # Generation shape, in tiles
 TUNNEL_HEIGHT = 4      # side tunnels: room for a 2-tall player to hop 1-tile steps
 STAIR_RISE = 2         # each staircase step is one full jump high
 STAIR_HEADROOM = 5     # open rows above each step: 2 (player) + 2 (jump) + 1 spare
 EXIT_W, EXIT_H = 2, 3  # exit door size, in tiles (wide, tall)
-PIT_HEADROOM = 3       # open rows above a spike pit and its lips, so it can be jumped over
+PIT_HEADROOM = 3       # open rows above a spike pit or pool and its lips, so it can be jumped over
 
 
 class Level:
@@ -40,6 +42,7 @@ class Level:
         self._decorate(random.Random(self.seed ^ 0x5EED))  # own stream: decoration never shifts the layout
         self._keys = [[None] * self.cols for _ in range(self.rows)]  # cached art key per cell
         self._art = _shared_art()
+        self.water = Water(self)
 
     @classmethod
     def from_layout(cls, layout) -> "Level":
@@ -63,6 +66,8 @@ class Level:
         level._decorate(random.Random(0x5EED), veins)
         level._keys = [[None] * level.cols for _ in range(level.rows)]
         level._art = _shared_art()
+        level.water_tiles = layout.water_tiles
+        level.water = Water(level)
         return level
 
     # ------------------------------------------------------------------ access
@@ -81,6 +86,7 @@ class Level:
             if tile == EMPTY:
                 self.ore[row][col] = self.flora[row][col] = 0
             self._invalidate(col, row)
+            self.water.tile_changed(col, row)
 
     def clear_flora(self, col: int, row: int):
         """Remove the foliage on a tile, e.g. a vine that would hang over a ceiling spike."""
@@ -219,6 +225,8 @@ class Level:
         self.exit_cell = self._place_exit(rng, nodes, nodes[(0, 0)])
         self.spike_pits = self._carve_pits(rng, (spawn_col, floor))
         self.tnt_cells = self._place_tnt(rng, (spawn_col, floor))
+        # Own stream, and last: pools never shift anything else in the layout
+        self.water_tiles = self._carve_pools(random.Random(self.seed ^ 0xF100D), (spawn_col, floor))
 
     def _decorate(self, rng: random.Random, veins: int = ORE_VEINS):
         """Cosmetic only: mineral deposits inside destructible tiles, and grass, moss and vines
@@ -292,6 +300,49 @@ class Level:
                 self._carve(c, floor)
                 cells.append((c, floor))
         return cells
+
+    def _carve_pools(self, rng, start) -> list[tuple[int, int]]:
+        """Dig pools into flat stretches of floor. The lips, sides and bottom are all solid, so
+        the water stays put, and destructible, so any of them can be broken to let it out.
+        Never on a staircase, near the player's start or at the exit.
+
+        Returns the tiles to fill with water.
+        """
+        start_col, start_floor = start
+        door_col, door_top = self.exit_cell
+        door_floor = door_top + EXIT_H
+
+        def breakable(col, row):
+            tile = self.get(col, row)
+            return tile in TILE_TYPES and TILE_TYPES[tile].destructible and (col, row) not in self.stair_steps
+
+        def fits(left, width, floor, depth):
+            if max(abs(left - start_col), abs(floor - start_floor)) <= WATER_SAFE_RADIUS:
+                return False
+            if floor == door_floor and left - 2 <= door_col + EXIT_W and door_col - 2 <= left + width:
+                return False
+            cols = range(left - 1, left + width + 1)  # the pool and both sides
+            return (all(self.get(c, floor - k) == EMPTY for k in range(1, PIT_HEADROOM + 1) for c in cols)
+                    and all(breakable(c, floor + k) for k in range(depth + 1) for c in cols))
+
+        spots = [(c, r) for r in range(2, self.rows - 2) for c in range(2, self.cols - 2)
+                 if self.grid[r][c] != EMPTY and self.grid[r - 1][c] == EMPTY]
+        rng.shuffle(spots)
+        tiles, taken = [], []
+        for col, floor in spots:
+            if len(taken) >= WATER_POOLS:
+                break
+            width, depth = rng.randint(*WATER_POOL_WIDTH), rng.randint(*WATER_POOL_DEPTH)
+            rect = pygame.Rect(col, floor, width, depth)
+            if (rect.inflate(WATER_POOL_SPACING * 2, WATER_POOL_SPACING * 2).collidelist(taken) != -1
+                    or not fits(col, width, floor, depth)):
+                continue
+            taken.append(rect)
+            for c in range(col, col + width):
+                for r in range(floor, floor + depth):
+                    self._carve(c, r)
+                    tiles.append((c, r))
+        return tiles
 
     def _place_tnt(self, rng, start) -> list[tuple[int, int]]:
         """Put TNT_BURIED blocks inside dirt (every neighbour dirt, so none shows until dug

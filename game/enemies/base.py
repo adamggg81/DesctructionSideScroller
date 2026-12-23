@@ -3,6 +3,7 @@
 import pygame
 
 from ..settings import GRAVITY, MAX_FALL_SPEED, TILE
+from ..wading import Wading
 
 
 def approach(value: float, target: float, step: float) -> float:
@@ -16,31 +17,38 @@ class PhysicsBody:
 
     Users set self.rect, self.pos (float top-left) and self.vel. `blockers` are extra solid
     rects, such as other enemies. One that already overlaps this body doesn't block it,
-    so two bodies that somehow end up inside each other can still walk apart.
+    so two bodies that somehow end up inside each other can still walk apart. `push` is extra
+    sideways speed from outside, such as a current. It moves the body but never changes self.vel.
     """
 
-    def apply_physics(self, dt: float, level, blockers=(), gravity: bool = True):
-        if gravity:
+    wading = None  # a Wading for bodies that water affects; the rest fall as if in air
+
+    def apply_physics(self, dt: float, level, blockers=(), gravity: bool = True, push: float = 0.0):
+        if gravity and self.wading:
+            self.vel.y = self.wading.fall(self.vel.y, dt)
+        elif gravity:
             self.vel.y = min(self.vel.y + GRAVITY * dt, MAX_FALL_SPEED)
 
         self.hit_wall = False
         self.terrain_hits = []    # tile rects bumped sideways or overhead this frame (not the floor)
         self.hit_blocker = False  # True if another enemy stopped it this frame
         before = self.rect.copy()
-        self.pos.x += self.vel.x * dt
+        speed = self.vel.x + push
+        self.pos.x += speed * dt
         self.rect.x = round(self.pos.x)
         solid, bodies = level.solid_rects(self.rect), self._newly_touching(before, blockers)
         self.terrain_hits += solid
         self.hit_blocker |= bool(bodies)
         hits = solid + bodies
         if hits:
-            if self.vel.x > 0:
+            if speed > 0:
                 self.rect.right = min(h.left for h in hits)
-            elif self.vel.x < 0:
+            elif speed < 0:
                 self.rect.left = max(h.right for h in hits)
             self.pos.x = self.rect.x
-            self.vel.x = 0
-            self.hit_wall = True
+            if not push or self.vel.x * speed > 0:  # walked into it, not just pressed there by the push
+                self.vel.x = 0
+                self.hit_wall = True
 
         before = self.rect.copy()
         self.pos.y += self.vel.y * dt
@@ -94,6 +102,7 @@ class Enemy(PhysicsBody):
         self.spike_cooldown = 0.0  # > 0 while spikes can't hurt it again
         self.prev_rect = self.rect.copy()  # where it was last frame: which side it touched a spike from
         self.projectiles = []   # things it fired this frame; the game collects them after update()
+        self.wading = Wading()  # the water it's in; the game keeps this up to date
         self.noise = None       # name of a sound it made this frame; the game plays and clears it
 
     @property
@@ -118,7 +127,7 @@ class Enemy(PhysicsBody):
         self.hurt_timer = max(0.0, self.hurt_timer - dt)
         self.spike_cooldown = max(0.0, self.spike_cooldown - dt)
         self.think(dt, level, player, view)
-        self.apply_physics(dt, level, blockers, gravity=not self.FLIES)
+        self.apply_physics(dt, level, blockers, gravity=not self.FLIES, push=self.wading.push)
 
     def think(self, dt: float, level, player, view: pygame.Rect):
         """AI hook: decide where to go by setting self.vel.x (and anything else)."""

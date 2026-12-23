@@ -223,6 +223,12 @@ class Game:
             self.strike_cooldown = STRIKE_COOLDOWN
 
         self.remove_defeated()
+        self.level.water.update(dt)
+        for point in self.level.water.splashes:
+            if view.collidepoint(point):
+                self.effects.splash(point)
+        for body in [self.player, *self.enemies]:
+            body.wading.update(body.rect, self.level.water)
         self.effects.update(dt, self.level)
         self.camera.update(dt, self.player.rect)
 
@@ -484,8 +490,29 @@ class Game:
             if arrow.rect.colliderect(view):
                 arrow.draw(self.screen, offset)
         self.player.draw(self.screen, offset)
+        self.level.water.draw(self.screen, offset)  # over the bodies, so they look submerged
         self.effects.draw(self.screen, offset)
+        if self.show_grid:
+            self._draw_currents(offset)
         self._draw_hud()
+
+    def _draw_currents(self, offset):
+        """Debug, with the grid: depth, current and push for each body with water at its feet."""
+        for body in [self.player, *self.enemies]:
+            wading = body.wading
+            if wading.depth <= 0:
+                continue
+            x, y = body.rect.centerx - int(offset.x), body.rect.top - int(offset.y) - 14
+            color = (120, 230, 255) if wading.in_water else (150, 150, 150)
+            text = f"{wading.depth:.0f}px  {wading.flow:+.0f}"
+            self._text(text, (x - self.font.size(text)[0] / 2, y - 26))
+            if wading.push:
+                tip = x + round(wading.push / 2)
+                back = 6 if wading.push > 0 else -6
+                pygame.draw.line(self.screen, color, (x, y), (tip, y), 3)
+                pygame.draw.polygon(self.screen, color, ((tip + back, y), (tip, y - 5), (tip, y + 5)))
+            else:
+                pygame.draw.circle(self.screen, color, (x, y), 3)
 
     def _draw_hud(self):
         col, row = self.player.rect.x // TILE, self.player.rect.y // TILE
