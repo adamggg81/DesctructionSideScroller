@@ -33,10 +33,37 @@ class Level:
         self.pixel_height = self.rows * TILE
         self.grid = [[DIRT] * self.cols for _ in range(self.rows)]
         self.spawn = pygame.Vector2()
+        self.test_name = None      # set on hand-made test levels (see test_levels.py)
+        self.ceiling_spikes = []   # test levels only; generated levels' are scattered by the game
+        self.enemy_spawns = None   # test levels only: (marker letter, cell) for each enemy
         self._generate(random.Random(self.seed))
         self._decorate(random.Random(self.seed ^ 0x5EED))  # own stream: decoration never shifts the layout
         self._keys = [[None] * self.cols for _ in range(self.rows)]  # cached art key per cell
         self._art = _shared_art()
+
+    @classmethod
+    def from_layout(cls, layout) -> "Level":
+        """A hand-made test level from a parsed test_levels.Layout, instead of a generated one."""
+        level = cls.__new__(cls)
+        level.seed = 0
+        level.test_name = layout.name
+        level.grid = layout.grid
+        level.rows, level.cols = len(layout.grid), len(layout.grid[0])
+        level.pixel_width = level.cols * TILE
+        level.pixel_height = level.rows * TILE
+        col, row = layout.spawn
+        level.spawn = pygame.Vector2(col * TILE, (row - 1) * TILE)
+        level.exit_cell = layout.exit_cell
+        level.spike_pits = layout.spike_pits
+        level.ceiling_spikes = layout.ceiling_spikes
+        level.tnt_cells = layout.tnt_cells
+        level.enemy_spawns = layout.enemies
+        level.rooms, level.links, level.stair_steps = [], [], set()
+        veins = ORE_VEINS * level.cols * level.rows // (LEVEL_COLS * LEVEL_ROWS)  # same density
+        level._decorate(random.Random(0x5EED), veins)
+        level._keys = [[None] * level.cols for _ in range(level.rows)]
+        level._art = _shared_art()
+        return level
 
     # ------------------------------------------------------------------ access
     def in_bounds(self, col: int, row: int) -> bool:
@@ -193,14 +220,14 @@ class Level:
         self.spike_pits = self._carve_pits(rng, (spawn_col, floor))
         self.tnt_cells = self._place_tnt(rng, (spawn_col, floor))
 
-    def _decorate(self, rng: random.Random):
+    def _decorate(self, rng: random.Random, veins: int = ORE_VEINS):
         """Cosmetic only: mineral deposits inside destructible tiles, and grass, moss and vines
         on faces that are open at the start. Faces opened later by digging stay bare."""
         cols, rows, g = self.cols, self.rows, self.grid
         self.ore = [[NO_ORE] * cols for _ in range(rows)]
         self.flora = [[0] * cols for _ in range(rows)]
 
-        for _ in range(ORE_VEINS):
+        for _ in range(veins):
             cx, cy = rng.uniform(1, cols - 1), rng.uniform(1, rows - 1)
             depth = cy / rows  # copper near the top, crystals deep down, gold anywhere
             ore = rng.choices((COPPER, GOLD, CRYSTAL), weights=(1.2 - depth, 0.5, 1.6 * depth * depth))[0]

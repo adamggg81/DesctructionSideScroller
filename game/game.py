@@ -19,7 +19,8 @@ from .settings import (
     SPIKE_SAFE_RADIUS, STOMP_TOLERANCE, STRIKE_COOLDOWN, STRIKE_KNOCKBACK, ARROW_KNOCKBACK, TEXT_COLOR, TILE, TITLE, ZOMBIE_ROOM_CHANCE,
     TNT_BLAST_DAMAGE, TNT_BLAST_KNOCKBACK, TNT_BLAST_RADIUS,
 )
-from .spikes import Spike, place_spikes
+from .spikes import CEILING, Spike, place_spikes
+from . import test_levels
 from . import tnt as tnt_art
 from .tnt import Tnt
 
@@ -28,7 +29,8 @@ EXIT_KEYS = (pygame.K_w, pygame.K_UP)
 
 
 class Game:
-    def __init__(self):
+    def __init__(self, test: int | None = None):
+        """`test`: index of a test level (see test_levels.py) to start in, instead of a random level."""
         pygame.mixer.pre_init(44100, -16, 2, 1024)
         pygame.init()
         pygame.display.set_caption(TITLE)
@@ -40,10 +42,15 @@ class Game:
         self.running = True
         self.music = Music()
         self.sfx = Sfx()
+        self.test = test
         self.new_level()
 
     def new_level(self, seed: int | None = None):
-        self.level = Level(seed)
+        """A fresh random level, or a restart of the current test level if one is loaded."""
+        if self.test is not None:
+            self.level = Level.from_layout(test_levels.parse(self.test))
+        else:
+            self.level = Level(seed)
         self.player = Player(self.level.spawn)
         self.exit_door = ExitDoor(self.level.exit_cell)
         self.won = False
@@ -68,6 +75,8 @@ class Game:
 
         Each is rolled separately, so a room can have a zombie, a skeleton, both or neither.
         """
+        if self.level.enemy_spawns is not None:  # a test level places its own
+            return [self.make_enemy(letter, cell) for letter, cell in self.level.enemy_spawns]
         rng = random.Random(self.level.seed)
         enemies = []
         for x, floor in self.level.rooms[1:]:  # rooms[0] is where the player starts
@@ -79,6 +88,15 @@ class Game:
                     enemies.append(kind(pygame.Vector2(col * TILE, (floor - 2) * TILE)))
         enemies += self.spawn_bats()
         return enemies
+
+    @staticmethod
+    def make_enemy(letter: str, cell: tuple[int, int]) -> Enemy:
+        """An enemy from a test level's map: its feet in `cell` (a bat hangs in it)."""
+        col, row = cell
+        if letter == "B":
+            return Bat(cell)
+        kind = {"Z": Zombie, "K": Skeleton}[letter]
+        return kind(pygame.Vector2(col * TILE, (row + 1 - kind.HEIGHT_TILES) * TILE))
 
     def spawn_bats(self) -> list[Bat]:
         """Hang a bat from the ceiling of some cave rooms, away from the player's start."""
@@ -107,7 +125,9 @@ class Game:
         keep_clear = [self.player.rect.inflate(SPIKE_SAFE_RADIUS * TILE * 2, SPIKE_SAFE_RADIUS * TILE * 2),
                       self.exit_door.rect.inflate(TILE * 4, TILE * 2)]
         keep_clear += [e.rect.inflate(TILE * 4, TILE * 4) for e in self.enemies]
-        spikes = place_spikes(self.level, rng, SPIKE_CEILING_RUNS, keep_clear)
+        runs = 0 if self.level.test_name else SPIKE_CEILING_RUNS  # a test level places its own
+        spikes = place_spikes(self.level, rng, runs, keep_clear)
+        spikes += [Spike(col, row, CEILING) for col, row in self.level.ceiling_spikes]
         for spike in spikes:
             if not spike.points_up:  # no vine dangling through a ceiling spike
                 col, row = spike.cell
@@ -136,6 +156,11 @@ class Game:
                     self.running = False
                 elif event.key == pygame.K_r:
                     self.new_level()
+                elif pygame.K_0 <= event.key <= pygame.K_9:
+                    number = event.key - pygame.K_0  # 1-9: that test level, 0: back to random levels
+                    if number == 0 or number <= len(test_levels.LEVELS):
+                        self.test = number - 1 if number else None
+                        self.new_level()
                 elif event.key == pygame.K_g:
                     self.show_grid = not self.show_grid
                 elif event.key == pygame.K_m:
@@ -455,7 +480,8 @@ class Game:
             self._heart((22 + i * 28, 22), filled=i < self.player.health)
         lines = [
             f"Tiles destroyed: {self.tiles_destroyed}   Enemies defeated: {self.enemies_defeated}",
-            f"Tile pos: {col}, {row}   Seed: {self.level.seed}",
+            f"Tile pos: {col}, {row}   " + (f"Test level {self.test + 1}: {self.level.test_name}"
+                                            if self.level.test_name else f"Seed: {self.level.seed}"),
             self._exit_hint(),
             f"Ladders: {self.ladders_left}",
         ]
@@ -464,9 +490,10 @@ class Game:
         controls = [
             "A/D move   SPACE jump   SHIFT crouch   J/click: strike (hold W/S: up/down)   G grid   R new level",
             "Right-click: place ladder   hold W/S at a ladder: climb   SPACE: jump off   W/UP at door: exit",
+            f"1-{len(test_levels.LEVELS)}: test levels (R restarts one)   0: back to random levels   M mute",
         ]
         for i, text in enumerate(controls):
-            self._text(text, (10, SCREEN_HEIGHT - 44 + i * 20), alpha=170)
+            self._text(text, (10, SCREEN_HEIGHT - 4 - 20 * (len(controls) - i)), alpha=170)
         fps = f"{self.clock.get_fps():.0f} FPS"
         self._text(fps, (SCREEN_WIDTH - 10 - self.font.size(fps)[0], 8))
 
@@ -481,7 +508,7 @@ class Game:
         self.screen.blit(overlay, (0, 0))
         title = self.big_font.render(text, True, color)
         self.screen.blit(title, title.get_rect(center=(SCREEN_WIDTH / 2, SCREEN_HEIGHT / 2 - 20)))
-        sub = "Press R for a new level"
+        sub = "Press R to restart the test level" if self.level.test_name else "Press R for a new level"
         self._text(sub, (SCREEN_WIDTH / 2 - self.font.size(sub)[0] / 2, SCREEN_HEIGHT / 2 + 25))
 
     def _exit_hint(self) -> str:

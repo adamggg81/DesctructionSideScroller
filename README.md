@@ -27,8 +27,22 @@ pygame-ce is used because the original `pygame` package has no build for Python 
 - **W / Up** while standing in the yellow exit door: win the level
 - **G**: toggle the grid overlay
 - **M**: mute / unmute the music
-- **R**: generate a new level
+- **R**: generate a new level (in a test level: restart it)
+- **1-9**: load a test level; **0**: back to random levels (see Test levels below)
 - **Esc**: quit
+
+## Test levels
+
+Small hand-made levels for playtesting specific situations, defined as ASCII maps in `game/test_levels.py`. Load one with the number keys in game (**0** goes back to random levels, **R** restarts the current one), or start in one with `.venv\Scripts\python main.py --test 2` (or `--test snag_tiles`; `--help` lists them).
+
+1. `wall_detour`: a bat behind a wall has to fly down and under it to reach you.
+2. `snag_tiles`: single tiles and short pillars at the bat's hover height (the bat used to get stuck on these).
+3. `wake_range`: bats 6, 9 and 14 tiles away, and one up a shaft too high above you to wake until you climb.
+4. `strike_reach`: bats overhead in a tall room for practicing up-strikes, and a nook with a 1-tile roof that strikes must not reach through.
+5. `winding_tunnel`: a bat in a sealed cave above you, joined to your room only by a winding 1-tile tunnel.
+6. `mixed`: bats with a zombie, a skeleton, TNT and spikes.
+
+The map legend is at the top of `game/test_levels.py`: one character per tile (`.` open, `#` dirt, `S` stone, `M` metal, `T` TNT, `^`/`v` floor/ceiling spikes, `P` player, `E` exit door, `Z` zombie, `K` skeleton, `B` bat). Maps get a metal border and are padded to at least a screen. Test levels place only what their map shows: no random enemies, ceiling spikes or TNT. To add one, append it to `LEVELS`; it gets the next number key.
 
 ## Winning
 
