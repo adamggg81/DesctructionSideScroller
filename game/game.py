@@ -437,12 +437,16 @@ class Game:
         targets = player.strike_targets(direction)
 
         hitboxes = player.strike_hitboxes(direction, self.level)
-        struck = [e for e in self.enemies if e.alive and e.rect.collidelist(hitboxes) != -1]
+
+        def in_reach(rect: pygame.Rect) -> bool:
+            return rect.collidelist(hitboxes) != -1 and not player.strike_blocked(direction, rect, self.level)
+
+        struck = [e for e in self.enemies if e.alive and in_reach(e.rect)]
         for enemy in struck:
             enemy.take_damage(1)
             enemy.vel.x += d.x * STRIKE_KNOCKBACK
             self.camera.add_shake(3)
-        loose = [t for t in self.tnts if not t.in_grid and t.rect.collidelist(hitboxes) != -1]
+        loose = [t for t in self.tnts if not t.in_grid and in_reach(t.rect)]
         for block in loose:  # falling TNT isn't in the grid, so it's hit like an enemy
             self.ignite(block)
         if struck or loose:

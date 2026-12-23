@@ -22,7 +22,7 @@ pygame-ce is used because the original `pygame` package has no build for Python 
 - **A / D** or arrow keys: move
 - **Space**: jump (hold for a higher jump, up to 2 tiles). In deep water, tap to swim up
 - **Shift**: crouch (only on the ground; you can turn around but not walk). Crouching lowers your hitbox from 64px to 48px (`PLAYER_CROUCH_HEIGHT`), low enough to duck under skeleton arrows
-- **J** or **left mouse**: swing the sword top-to-bottom in the direction you face. It reaches both tiles beside you but breaks only one per swing: the upper one first, then the lower. Crouching flips that to lower first. Hold **W** to strike up or **S** to strike down. Enemies are hit up to 1.5 tiles away (`STRIKE_REACH` sideways, `STRIKE_VERTICAL_REACH` up and down), but never through a solid tile, and tiles only break when right next to you
+- **J** or **left mouse**: swing the sword top-to-bottom in the direction you face. It reaches both tiles beside you but breaks only one per swing: the upper one first, then the lower. Crouching flips that to lower first. Hold **W** to strike up or **S** to strike down. Enemies are hit up to 1.5 tiles away (`STRIKE_REACH` sideways, `STRIKE_VERTICAL_REACH` up and down), but never through a solid tile (a sideways strike hits a low wall rather than the enemy standing behind it, though an enemy on top of the wall can be hit), and tiles only break when right next to you
 - **Right mouse**: place a ladder (see below)
 - **W / Up** while standing in the yellow exit door: win the level
 - **G**: toggle the grid overlay (also shows water currents)

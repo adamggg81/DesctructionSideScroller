@@ -370,6 +370,19 @@ class Player:
                 strips.append(strip)
         return strips
 
+    def strike_blocked(self, direction: str, target: pygame.Rect, level) -> bool:
+        """Whether terrain shields `target` from a sideways strike: a solid tile between it and
+        the player in any row they share. So a low wall protects a zombie standing behind it
+        even though the row above is open, but not one standing on top of the wall."""
+        if direction not in ("left", "right"):
+            return False
+        r = self.rect
+        top, bottom = max(r.top, target.top), min(r.bottom, target.bottom)
+        left, right = (r.right, target.left) if direction == "right" else (target.right, r.left)
+        if right <= left or bottom <= top:
+            return False
+        return bool(level.solid_rects(pygame.Rect(left, top, right - left, bottom - top)))
+
     def strike_targets(self, direction: str) -> list[tuple[int, int]]:
         """Grid cells a strike checks, in priority order. Only the first solid one is hit.
 
