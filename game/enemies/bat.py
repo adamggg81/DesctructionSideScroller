@@ -4,6 +4,9 @@ Awake, it flies (no gravity) toward a spot a few tiles above the player's head, 
 swoops straight down at them once it's nearly overhead. After touching the player it
 flutters back up for a moment before coming round again. With rock in the way, it
 follows a path through the open tiles until it can see the player again.
+
+It hates water: about to touch some, it backs off the same way and then tries again. If it
+ends up in water anyway, it gets out before doing anything else.
 """
 
 import math
@@ -43,8 +46,9 @@ class Bat(Enemy):
         self.pos = pygame.Vector2(self.rect.topleft)
         self.prev_rect = self.rect.copy()
         self.awake = False
-        self.retreat_timer = 0.0     # > 0 while backing off after touching the player
+        self.retreat_timer = 0.0     # > 0 while backing off after touching the player or nearing water
         self.path = []               # open cells to fly through when the player is out of sight
+        self.way_out = []            # open cells to fly through to get out of water under a ceiling
         self.replan_timer = 0.0
         self.detour_timer = 0.0      # > 0 while it sticks to the path after bumping into rock
         self.anim = random.uniform(0, 10)
@@ -66,7 +70,17 @@ class Bat(Enemy):
         if abs(dx) > 2:
             self.facing = 1 if dx > 0 else -1
 
-        if self.retreat_timer > 0:
+        submerged = self.wading.depth > 0
+        if submerged or self._about_to_get_wet(dt, level):
+            self.retreat_timer = BAT_RETREAT_TIME
+        exit_point = self._way_out_of_water(dt, level, me) if submerged else None
+        if not submerged:
+            self.way_out = []
+
+        if exit_point:
+            to = exit_point - me
+            desired = to * (BAT_SPEED / to.length()) if to.length() > 0.5 else pygame.Vector2()
+        elif self.retreat_timer > 0:
             # Flutter up and away from the player
             desired = pygame.Vector2(-self.facing * 0.5, -1) * BAT_SPEED
         else:
@@ -97,8 +111,37 @@ class Bat(Enemy):
             change.scale_to_length(step)
         self.vel += change
 
+    def _about_to_get_wet(self, dt, level) -> bool:
+        """It would touch water before it could turn around, if it started to now."""
+        speed = self.vel.length()
+        if speed < 1:
+            return False
+        ahead = self.vel * (dt + speed / (2 * BAT_ACCEL))  # this frame's move plus its stopping distance
+        return level.water.sense(self.rect.move(round(ahead.x), math.ceil(ahead.y)))[0] > 0
+
+    def _way_out_of_water(self, dt, level, me: pygame.Vector2) -> pygame.Vector2 | None:
+        """Where to fly to get out when rock overhead stops it going straight up, as in a flooded
+        tunnel: the next cell on a path to the nearest dry one. None if it can just go up, or
+        there's nowhere dry."""
+        self.replan_timer -= dt
+        if not self.way_out and not level.solid_rects(self.rect.move(0, -2)):
+            return None
+        if self.replan_timer <= 0:
+            self.replan_timer = BAT_REPLAN_TIME
+            body = self.rect.copy()
+
+            def dry(cell):
+                body.center = level.cell_rect(*cell).center
+                return level.water.sense(body)[0] <= 0
+
+            self.way_out = self._search(level, (int(me.x // TILE), int(me.y // TILE)), dry)
+        return self._next_waypoint(self.way_out, me)
+
     def _should_wake(self, level, player) -> bool:
-        """The player is under it and within range, or its ceiling has been knocked out."""
+        """The player is under it and within range, its ceiling has been knocked out, or
+        water has reached it."""
+        if self.wading.depth > 0:
+            return True
         col, row = self.rect.centerx // TILE, self.rect.top // TILE
         if not level.is_solid(col, row - 1):
             return True
@@ -132,25 +175,35 @@ class Bat(Enemy):
         if self.replan_timer <= 0 or not self.path:
             self.replan_timer = BAT_REPLAN_TIME
             self.path = self._find_path(level, (int(me.x // TILE), int(me.y // TILE)), player)
-        while self.path:
-            col, row = self.path[0]
+        return self._next_waypoint(self.path, me)
+
+    @staticmethod
+    def _next_waypoint(path: list[tuple[int, int]], me: pygame.Vector2) -> pygame.Vector2 | None:
+        """The center of the first cell on `path` it hasn't reached yet, dropping those it has."""
+        while path:
+            col, row = path[0]
             waypoint = pygame.Vector2((col + 0.5) * TILE, (row + 0.5) * TILE)
-            if len(self.path) > 1 and me.distance_to(waypoint) < 12:
-                self.path.pop(0)
+            if len(path) > 1 and me.distance_to(waypoint) < 12:
+                path.pop(0)
                 continue
             return waypoint
         return None
 
-    @staticmethod
-    def _find_path(level, start: tuple[int, int], player) -> list[tuple[int, int]]:
+    @classmethod
+    def _find_path(cls, level, start: tuple[int, int], player) -> list[tuple[int, int]]:
         """Shortest path of open cells (no diagonal corner-cutting) to any cell the player is in."""
         goals = {(player.rect.centerx // TILE, row)
                  for row in range(player.rect.top // TILE, (player.rect.bottom - 1) // TILE + 1)}
+        return cls._search(level, start, goals.__contains__)
+
+    @staticmethod
+    def _search(level, start: tuple[int, int], is_goal) -> list[tuple[int, int]]:
+        """Shortest path of open cells to the nearest one that `is_goal`, within BAT_PATH_RANGE."""
         came_from = {start: None}
         queue = deque([start])
         while queue:
             cell = queue.popleft()
-            if cell in goals:
+            if is_goal(cell):
                 path = []
                 while cell != start:
                     path.append(cell)

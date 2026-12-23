@@ -94,7 +94,7 @@ BAT_WAKE_MAX_DEPTH = 7      # tiles: ...and no more than this far below (so it d
                              # several floors of rock); set very high to drop the limit
 BAT_HOVER_HEIGHT = 3         # tiles above the player's head it tries to fly to (lower under a ceiling)
 BAT_DIVE_RANGE = 1.5         # tiles: once this close sideways, it swoops straight at the player
-BAT_RETREAT_TIME = 0.6       # s it flutters back up after touching the player
+BAT_RETREAT_TIME = 0.6       # s it flutters back up after touching the player, or when it's about to touch water
 BAT_PATH_RANGE = 30          # tiles: with no clear line to the player it flies a path around the
                              # rock, searched this far out; beyond that it just pushes straight at them
 BAT_REPLAN_TIME = 0.4        # s between path searches
