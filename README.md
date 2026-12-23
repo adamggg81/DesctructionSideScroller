@@ -36,13 +36,15 @@ pygame-ce is used because the original `pygame` package has no build for Python 
 Small hand-made levels for playtesting specific situations, defined as ASCII maps in `game/test_levels.py`. Load one with the number keys in game (**0** goes back to random levels, **R** restarts the current one), or start in one with `.venv\Scripts\python main.py --test 2` (or `--test snag_tiles`; `--help` lists them).
 
 1. `wall_detour`: a bat behind a wall has to fly down and under it to reach you.
-2. `snag_tiles`: single tiles and short pillars at the bat's hover height (the bat used to get stuck on these).
-3. `wake_range`: bats 6, 9 and 14 tiles away, and one up a shaft too high above you to wake until you climb.
-4. `strike_reach`: bats overhead in a tall room for practicing up-strikes, and a nook with a 1-tile roof that strikes must not reach through.
-5. `winding_tunnel`: a bat in a sealed cave above you, joined to your room only by a winding 1-tile tunnel.
-6. `mixed`: bats with a zombie, a skeleton, TNT and spikes.
+2. `crazy_tnt`: rows of TNT right next to you.
+3. `snag_tiles`: single tiles and short pillars at the bat's hover height (the bat used to get stuck on these).
+4. `wake_range`: bats 6, 9 and 14 tiles away, and one up a shaft too high above you to wake until you climb.
+5. `strike_reach`: bats overhead in a tall room for practicing up-strikes, and a nook with a 1-tile roof that strikes must not reach through.
+6. `winding_tunnel`: a bat in a sealed cave above you, joined to your room only by a winding 1-tile tunnel.
+7. `mixed`: bats with a zombie, a skeleton, TNT and spikes.
+8. `water`: a pool to drain through its wall, one overhead to break from below, and one with TNT against its wall.
 
-The map legend is at the top of `game/test_levels.py`: one character per tile (`.` open, `#` dirt, `S` stone, `M` metal, `T` TNT, `^`/`v` floor/ceiling spikes, `P` player, `E` exit door, `Z` zombie, `K` skeleton, `B` bat). Maps get a metal border and are padded to at least a screen. Test levels place only what their map shows: no random enemies, ceiling spikes or TNT. To add one, append it to `LEVELS`; it gets the next number key.
+The map legend is at the top of `game/test_levels.py`: one character per tile (`.` open, `#` dirt, `S` stone, `M` metal, `T` TNT, `^`/`v` floor/ceiling spikes, `P` player, `E` exit door, `Z` zombie, `K` skeleton, `B` bat, `~` water). Maps get a metal border and are padded to at least a screen. Test levels place only what their map shows: no random enemies, ceiling spikes or TNT. To add one, append it to `LEVELS`; it gets the next number key.
 
 ## Winning
 
@@ -75,6 +77,13 @@ For debugging, the HUD shows the door's tile position (its top-left cell) and ho
 - TNT falls if you dig out what's under it, and lands on the next floor. A falling block rests on your head (or an enemy's) instead of passing through, and only becomes solid again once nobody stands in its cell.
 - Striking it, hitting it with an arrow, or catching it in any blast lights it. It flashes 3 times like an exploding body, then blows up. The blast reaches 2 tiles in every direction (5x5, `TNT_BLAST_RADIUS`), breaks destructible tiles, costs you or any enemy caught in it 1 heart (`TNT_BLAST_DAMAGE`), and lights any other TNT inside it, so TNT and bodies can chain.
 - Striking TNT lights it but doesn't break it, and uses up that swing.
+
+## Water
+
+- Up to 14 pools (`WATER_POOLS`), each 3-6 tiles wide and 2-4 deep, are dug into cave floors. Their sides and bottom are always breakable: open one and the water pours out, spreads and settles. Thin films dry up.
+- It's visual only for now: nothing swims, floats or slows down in it.
+- `game/water.py` simulates 8px cells that each hold an amount of water. Still water isn't simulated, so it costs nothing until a tile next to it changes. A very large flood slows down rather than lowering the frame rate (`WATER_CELL_BUDGET`).
+- Tuning: the `WATER_*` values in `game/settings.py`.
 
 ## Music
 

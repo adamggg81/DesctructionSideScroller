@@ -223,6 +223,10 @@ class Game:
             self.strike_cooldown = STRIKE_COOLDOWN
 
         self.remove_defeated()
+        self.level.water.update(dt)
+        for point in self.level.water.splashes:
+            if view.collidepoint(point):
+                self.effects.splash(point)
         self.effects.update(dt, self.level)
         self.camera.update(dt, self.player.rect)
 
@@ -484,6 +488,7 @@ class Game:
             if arrow.rect.colliderect(view):
                 arrow.draw(self.screen, offset)
         self.player.draw(self.screen, offset)
+        self.level.water.draw(self.screen, offset)  # over the bodies, so they look submerged
         self.effects.draw(self.screen, offset)
         self._draw_hud()
 

@@ -137,6 +137,23 @@ TNT_BLAST_RADIUS = 2         # tiles reached in every direction: 2 = 5x5
 TNT_BLAST_DAMAGE = 1         # to the player and to enemies anywhere in the blast
 TNT_BLAST_KNOCKBACK = 300.0  # sideways speed given to enemies caught in the blast
 
+# ---------------------------------------------------------------------- water
+WATER_POOLS = 14                # pools dug into cave floors per level (fewer if they don't fit)
+WATER_POOL_WIDTH = (3, 6)       # tiles, narrowest and widest
+WATER_POOL_DEPTH = (2, 4)       # tiles, shallowest and deepest
+WATER_POOL_SPACING = 6          # tiles kept between pools
+WATER_SAFE_RADIUS = 8           # tiles around the player's start kept free of pools
+WATER_CELLS_PER_TILE = 4        # water is simulated in cells this many to a tile (4 = 8px). Must divide TILE;
+                                # smaller cells look finer, but cost more and make water fall slower
+WATER_STEPS_PER_SECOND = 60     # falling water drops one cell per step (60 = 480 px/s)
+WATER_FLOW_REACH = 8            # cells: how far along water evens out in one step. Lower is thicker, like syrup
+WATER_CELL_BUDGET = 1500        # moving cells per step before a flood slows down to protect the frame rate
+WATER_THIN = 0.375              # water on a floor shallower than this part of a cell (3px) evaporates...
+WATER_EVAPORATE = 0.15          # ...losing this much of a cell per second
+WATER_COLOR_SHALLOW = (70, 150, 215, 135)  # red, green, blue, opacity (0-255)
+WATER_COLOR_DEEP = (22, 62, 135, 185)
+WATER_SURFACE_COLOR = (175, 225, 250, 210)
+
 # ---------------------------------------------------------------------- ladders
 LADDER_START_COUNT = 5       # ladders in the inventory at the start of each level
 LADDER_HEIGHT = 8            # tiles, from the player's head row up (shorter if it meets terrain)

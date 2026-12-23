@@ -13,6 +13,7 @@ around every map, so it doesn't need its own.
     E  exit door: its bottom-left cell (the door is 2 wide, 3 tall, all open)
     Z  zombie, K  skeleton: the cell the feet are in, like P
     B  bat: the cell it hangs in, right under a solid tile
+    ~  water: an open cell filled with it (it runs off if nothing holds it in)
 
 To add a level, append a TestLevel to LEVELS; it gets the next number key.
 """
@@ -22,7 +23,7 @@ from dataclasses import dataclass
 from .settings import SCREEN_TILES_H, SCREEN_TILES_W
 from .tiles import DIRT, EMPTY, METAL, STONE, TNT
 
-TERRAIN = {".": EMPTY, "#": DIRT, "S": STONE, "M": METAL, "T": TNT}
+TERRAIN = {".": EMPTY, "#": DIRT, "S": STONE, "M": METAL, "T": TNT, "~": EMPTY}
 MARKERS = "PEZKBv^"  # all sit in open cells
 
 
@@ -45,6 +46,7 @@ class Layout:
     ceiling_spikes: list[tuple[int, int]]
     tnt_cells: list[tuple[int, int]]
     enemies: list[tuple[str, tuple[int, int]]]  # (marker letter, cell)
+    water_tiles: list[tuple[int, int]]
 
 
 LEVELS = [
@@ -142,6 +144,23 @@ TestLevel("crazy_tnt", "Bat behind a wall: it has to fly down and under the wall
         "#########################^^###################",
         "##############################################",
     ]),
+    TestLevel("water", "Strike the wall right of the start to drain a pool onto the floor. Further on: a pool "
+                       "over your head to break from below, and one with TNT against its wall.", [
+        "................................................",
+        "................................................",
+        "................................................",
+        "................................................",
+        "...........................#~~~~#...............",
+        "...........................#~~~~#...............",
+        ".........#~~~~~~#..........######...............",
+        ".........#~~~~~~#...................#~~~~~#.....",
+        ".........#~~~~~~#...................#~~~~~#.....",
+        ".....P...#~~~~~~#..................T#~~~~~#...E.",
+        "################################################",
+        "################################################",
+        "################################################",
+        "################################################",
+    ]),
 ]
 
 def find(key: str) -> int | None:
@@ -164,7 +183,7 @@ def parse(index: int) -> Layout:
             grid[r][c] = DIRT
 
     found = {"spawn": None, "exit": None}
-    spike_pits, ceiling_spikes, tnt_cells, enemies = [], [], [], []
+    spike_pits, ceiling_spikes, tnt_cells, enemies, water_tiles = [], [], [], [], []
     for map_row, line in enumerate(level.rows):
         for map_col, ch in enumerate(line):
             col, row = map_col + 1, map_row + top + 1
@@ -172,6 +191,8 @@ def parse(index: int) -> Layout:
                 grid[row][col] = TERRAIN[ch]
                 if ch == "T":
                     tnt_cells.append((col, row))
+                elif ch == "~":
+                    water_tiles.append((col, row))
                 continue
             if ch not in MARKERS:
                 raise ValueError(f"test level {level.name!r}: unknown character {ch!r} at {map_col},{map_row}")
@@ -189,4 +210,4 @@ def parse(index: int) -> Layout:
     if not found["spawn"] or not found["exit"]:
         raise ValueError(f"test level {level.name!r} needs a P and an E")
     return Layout(level.name, level.description, grid, found["spawn"], found["exit"],
-                  spike_pits, ceiling_spikes, tnt_cells, enemies)
+                  spike_pits, ceiling_spikes, tnt_cells, enemies, water_tiles)
