@@ -7,6 +7,10 @@ what's under it is dug out it leaves the grid and falls (it isn't solid while fa
 it lands on a new floor, then goes back into the grid. A block falling onto a body rests on
 its head instead of dropping through it, and a block never re-enters the grid while a body
 overlaps its cell, so nobody gets stuck inside one. Lit blocks fall too.
+
+The player can push a resting block (see Game.push_tnt). It slides one whole cell at a time:
+its tile moves to the next cell at once, so nothing else can enter, and its rect follows
+smoothly. A slide always finishes, so a block only ever rests or falls lined up with the grid.
 """
 
 import pygame
@@ -27,6 +31,9 @@ COLOR = RED  # debris color when it blows up
 class Tnt:
     def __init__(self, col: int, row: int):
         self.rect = pygame.Rect(col * TILE, row * TILE, TILE, TILE)
+        self.col = col        # its column; while sliding, the one it's heading for
+        self.x = float(self.rect.x)
+        self.slide_dir = 0    # -1 or 1 while sliding to a new cell
         self.y = float(self.rect.y)
         self.vel_y = 0.0
         self.in_grid = True   # resting in its cell as a solid TNT tile
@@ -35,8 +42,9 @@ class Tnt:
 
     @property
     def cell(self) -> tuple[int, int]:
-        """The cell it occupies (the one holding its bottom edge while it falls)."""
-        return self.rect.x // TILE, (self.rect.bottom - 1) // TILE
+        """The cell it occupies: the one it's heading for while it slides, or the one holding
+        its bottom edge while it falls."""
+        return self.col, (self.rect.bottom - 1) // TILE
 
     @property
     def lit(self) -> bool:
@@ -57,12 +65,36 @@ class Tnt:
         self.fuse = 0.0
         return True
 
+    def supported(self, level, floor_cells) -> bool:
+        col, row = self.cell
+        return level.is_solid(col, row + 1) or (col, row + 1) in floor_cells
+
+    def start_slide(self, direction: int, level):
+        """Claim the next cell over, which the caller has checked is clear."""
+        col, row = self.cell
+        level.set(col, row, EMPTY)
+        self.col += direction
+        level.set(self.col, row, TNT)
+        self.slide_dir = direction
+
+    def slide(self, distance: float) -> float:
+        """Move toward the claimed cell. Returns the distance left over once it gets there."""
+        target = self.col * TILE
+        left_over = distance - abs(target - self.x)
+        if left_over >= 0:
+            self.x = float(target)
+            self.slide_dir = 0
+        else:
+            self.x += self.slide_dir * distance
+        self.rect.x = round(self.x)
+        return max(0.0, left_over)
+
     def update(self, dt: float, level, floor_cells: set, bodies: list[pygame.Rect]) -> bool:
         """Fall if unsupported, burn the fuse. `floor_cells` are extra cells it can land on
         (resting spikes); `bodies` are rects it rests on rather than falling through.
         Returns True on the frame it explodes; the caller then removes it from the grid."""
         col, row = self.cell
-        if self.in_grid and not (level.is_solid(col, row + 1) or (col, row + 1) in floor_cells):
+        if self.in_grid and not self.slide_dir and not self.supported(level, floor_cells):
             level.set(col, row, EMPTY)
             self.in_grid = False
             self.vel_y = 0.0
@@ -94,8 +126,7 @@ class Tnt:
         self.y = float(self.rect.y)
 
         col, row = self.cell
-        supported = level.is_solid(col, row + 1) or (col, row + 1) in floor_cells
-        if (self.rect.y % TILE == 0 and supported and level.get(col, row) == EMPTY
+        if (self.rect.y % TILE == 0 and self.supported(level, floor_cells) and level.get(col, row) == EMPTY
                 and self.rect.collidelist(bodies) == -1):
             level.set(col, row, TNT)
             self.in_grid = True

@@ -70,6 +70,10 @@ class Level:
         level.water = Water(level)
         return level
 
+    # Live rects of TNT blocks sliding between cells; the game keeps this current. A sliding
+    # block's tile is already in the cell it's heading for, so this covers the part still behind.
+    sliding: list[pygame.Rect] = []
+
     # ------------------------------------------------------------------ access
     def in_bounds(self, col: int, row: int) -> bool:
         return 0 <= col < self.cols and 0 <= row < self.rows
@@ -116,12 +120,13 @@ class Level:
         return pygame.Rect(col * TILE, row * TILE, TILE, TILE)
 
     def solid_rects(self, rect: pygame.Rect) -> list[pygame.Rect]:
-        """Rects of all solid cells overlapping `rect`."""
+        """Rects of everything solid overlapping `rect`: cells, and TNT sliding between cells."""
         hits = []
         for row in range(rect.top // TILE, (rect.bottom - 1) // TILE + 1):
             for col in range(rect.left // TILE, (rect.right - 1) // TILE + 1):
                 if self.is_solid(col, row):
                     hits.append(self.cell_rect(col, row))
+        hits += [r for r in self.sliding if rect.colliderect(r)]
         return hits
 
     # -------------------------------------------------------------- generation
@@ -496,8 +501,11 @@ class Level:
     def _cell_key(self, col: int, row: int) -> tuple:
         """Everything a cell's picture depends on; equal keys share one cached surface."""
         tile = self.grid[row][col]
-        solid = self.is_solid
-        if tile in TILE_TYPES:  # TNT counts as solid for its neighbours' edges, but draws as open cave
+
+        def solid(c, r):  # TNT is a free-standing block: tiles keep their edges and grass beside it
+            return self.get(c, r) in TILE_TYPES
+
+        if tile in TILE_TYPES:  # a TNT cell draws as open cave, behind the block
             mask = 0
             for dc, dr, bit in NEIGHBOURS:
                 if solid(col + dc, row + dr):
@@ -505,9 +513,6 @@ class Level:
             top = self.flora[row][col] & FLORA_TOP_MASK if not mask & 1 else 0
             variant = 0 if tile == METAL else self._variant(col, row) % BASE_VARIANTS
             return tile, variant, self.ore[row][col], mask, top
-
-        def solid(c, r):  # TNT is a free-standing block: no fillets or grass meet it
-            return self.get(c, r) in TILE_TYPES
 
         n, s, w, e = solid(col, row - 1), solid(col, row + 1), solid(col - 1, row), solid(col + 1, row)
         left, right = self.get(col - 1, row), self.get(col + 1, row)

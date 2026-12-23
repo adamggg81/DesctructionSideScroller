@@ -136,6 +136,8 @@ TNT_FLASH_TIME = 0.15        # ...each lasting this long, then explodes (same rh
 TNT_BLAST_RADIUS = 2         # tiles reached in every direction: 2 = 5x5
 TNT_BLAST_DAMAGE = 1         # to the player and to enemies anywhere in the blast
 TNT_BLAST_KNOCKBACK = 300.0  # sideways speed given to enemies caught in the blast
+TNT_PUSH_SPEED = 180.0       # px/s a pushed block slides, and the player behind it (RUN_SPEED is 220)
+TNT_PUSH_DELAY = 0.15         # s of walking against a resting block before it moves, so a brush doesn't shove it
 
 # ---------------------------------------------------------------------- water
 WATER_POOLS = 14                # pools dug into cave floors per level (fewer if they don't fit)

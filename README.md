@@ -43,6 +43,7 @@ Small hand-made levels for playtesting specific situations, defined as ASCII map
 6. `winding_tunnel`: a bat in a sealed cave above you, joined to your room only by a winding 1-tile tunnel.
 7. `mixed`: bats with a zombie, a skeleton, TNT and spikes.
 8. `water`: a pool to drain through its wall, one overhead to break from below, and one with TNT against its wall.
+9. `push`: TNT to push into another block, a hole, over spikes, out from under a stack, against a zombie and off a ledge.
 
 The map legend is at the top of `game/test_levels.py`: one character per tile (`.` open, `#` dirt, `S` stone, `M` metal, `T` TNT, `^`/`v` floor/ceiling spikes, `P` player, `E` exit door, `Z` zombie, `K` skeleton, `B` bat, `~` water). Maps get a metal border and are padded to at least a screen. Test levels place only what their map shows: no random enemies, ceiling spikes or TNT. To add one, append it to `LEVELS`; it gets the next number key.
 
@@ -76,6 +77,7 @@ For debugging, the HUD shows the door's tile position (its top-left cell) and ho
 - Red TNT blocks are solid. Most are sealed inside dirt (`TNT_BURIED`, 30 per level), so you find them by digging; a few sit on cave floors (`TNT_ON_FLOOR`, 10). None start within 10 tiles of you (`TNT_SAFE_RADIUS`).
 - TNT falls if you dig out what's under it, and lands on the next floor. A falling block rests on your head (or an enemy's) instead of passing through, and only becomes solid again once nobody stands in its cell.
 - Striking it, hitting it with an arrow, or catching it in any blast lights it. It flashes 3 times like an exploding body, then blows up. The blast reaches 2 tiles in every direction (5x5, `TNT_BLAST_RADIUS`), breaks destructible tiles, costs you or any enemy caught in it 1 heart (`TNT_BLAST_DAMAGE`), and lights any other TNT inside it, so TNT and bodies can chain.
+- Walk against a TNT block on the same floor as you to push it (`TNT_PUSH_SPEED`), after a short lean (`TNT_PUSH_DELAY`). It slides a whole tile at a time and always finishes the tile. It only moves if the next tile is completely clear: terrain, spikes, enemies, bodies and other TNT all stop it. It falls off ledges and into holes, slides across the tops of spikes in a pit, and can be pushed while lit.
 - Striking TNT lights it but doesn't break it, and uses up that swing.
 
 ## Water

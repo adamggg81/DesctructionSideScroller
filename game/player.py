@@ -11,6 +11,7 @@ from .settings import (
     JUMP_SPEED, PLAYER_CROUCH_HEIGHT, PLAYER_H_TILES, PLAYER_MAX_HEALTH,
     PLAYER_W_TILES, RUN_SPEED, STOMP_BOUNCE, STRIKE_REACH, STRIKE_SHOW_TIME, STRIKE_VERTICAL_REACH,
     STRIKE_VERTICAL_VISUAL_REACH, STRIKE_VISUAL_REACH, SWIM_DRAG, SWIM_HEAD_CLEAR, SWIM_MIN_DEPTH, SWIM_STROKE_SPEED, TILE,
+    TNT_PUSH_SPEED,
 )
 from .wading import Wading
 
@@ -64,6 +65,7 @@ class Player:
         self.strike_dir = "right"
         self.strike_timer = 0.0
         self.crouching = False
+        self.pushing = False  # walking behind a sliding TNT block; the game sets it before update()
         self.climbing = None  # the Ladder being climbed, if any
         self.regrab_delay = 0.0
         self.health = PLAYER_MAX_HEALTH
@@ -151,9 +153,10 @@ class Player:
         return False
 
     # ----------------------------------------------------------------- update
-    def update(self, dt: float, move: int, level, crouch: bool = False, climb: int = 0, ladders=()):
+    def update(self, dt: float, move: int, level, crouch: bool = False, climb: int = 0, ladders=(), blockers=()):
         """`climb` is the held climb direction: -1 up, 1 down, 0 neither. Holding it while
-        in a ladder's column grabs the ladder."""
+        in a ladder's column grabs the ladder. `blockers` are extra rects that stop sideways
+        movement (falling TNT), except any the player already overlaps."""
         self.prev_bottom = self.rect.bottom
         self.prev_rect = self.rect.copy()
         self.invulnerable = max(0.0, self.invulnerable - dt)
@@ -181,6 +184,8 @@ class Player:
         elif move:
             self.facing = move
             accel = GROUND_ACCEL if self.on_ground else AIR_ACCEL
+            if self.pushing:  # bumping the block zeroed vel; start from its speed to stay against it
+                self.vel.x = move * TNT_PUSH_SPEED
             self.vel.x = approach(self.vel.x, move * RUN_SPEED, accel * dt)
         elif self.on_ground:
             self.vel.x = approach(self.vel.x, 0, FRICTION * dt)
@@ -203,7 +208,7 @@ class Player:
             self.stroking = False
 
         # The current is added to the move, not to vel: friction would eat it, or it would build up
-        self._move_x((self.vel.x + self.wading.push) * dt, level)
+        self._move_x((self.vel.x + self.wading.push) * dt, level, blockers)
         self._move_y(self.vel.y * dt, level)
         self.on_ground = bool(level.solid_rects(self.rect.move(0, 1)))
         self._advance_timers(dt)
@@ -253,7 +258,8 @@ class Player:
         lean = SWIM_LEAN * min(1.0, abs(self.vel.x) / RUN_SPEED) if self.swimming else 0.0
         self.lean = approach(self.lean, lean, SWIM_LEAN * 6 * dt)
         if self.walking:
-            self.walk_phase += abs(self.vel.x or self.vel.y) * dt / STRIDE_LENGTH
+            speed = TNT_PUSH_SPEED if self.pushing else abs(self.vel.x or self.vel.y)
+            self.walk_phase += speed * dt / STRIDE_LENGTH
         else:
             self.walk_phase = 0.0
 
@@ -267,17 +273,18 @@ class Player:
         """Legs animate when running on the ground or moving on a ladder."""
         if self.climbing:
             return self.vel.y != 0
-        return self.on_ground and abs(self.vel.x) > 20
+        return self.on_ground and (self.pushing or abs(self.vel.x) > 20)
 
-    def _move_x(self, dx: float, level):
+    def _move_x(self, dx: float, level, blockers=()):
+        before = self.rect.copy()
         self.pos.x += dx
         self.rect.x = round(self.pos.x)
-        hits = level.solid_rects(self.rect)
+        blocked = [b for b in blockers if self.rect.colliderect(b) and not before.colliderect(b)]
+        hits = level.solid_rects(self.rect) + blocked
         if not hits:
             return
         # Slightly off the grid? Slide vertically into a gap (tunnels, ledges).
-        nudged = self._try_nudge(level, vertical=True)
-        if nudged:
+        if not blocked and self._try_nudge(level, vertical=True):
             return
         if dx > 0:
             self.rect.right = min(h.left for h in hits)
