@@ -25,7 +25,7 @@ pygame-ce is used because the original `pygame` package has no build for Python 
 - **J** or **left mouse**: swing the sword top-to-bottom in the direction you face. It reaches both tiles beside you but breaks only one per swing: the upper one first, then the lower. Crouching flips that to lower first. Hold **W** to strike up or **S** to strike down. Enemies are hit up to 1.5 tiles away (`STRIKE_REACH` sideways, `STRIKE_VERTICAL_REACH` up and down), but never through a solid tile, and tiles only break when right next to you
 - **Right mouse**: place a ladder (see below)
 - **W / Up** while standing in the yellow exit door: win the level
-- **G**: toggle the grid overlay
+- **G**: toggle the grid overlay (also shows water currents)
 - **M**: mute / unmute the music
 - **R**: generate a new level (in a test level: restart it)
 - **1-9**: load a test level; **0**: back to random levels (see Test levels below)
@@ -81,7 +81,10 @@ For debugging, the HUD shows the door's tile position (its top-left cell) and ho
 ## Water
 
 - Up to 14 pools (`WATER_POOLS`), each 3-6 tiles wide and 2-4 deep, are dug into cave floors. Their sides and bottom are always breakable: open one and the water pours out, spreads and settles. Thin films dry up.
-- It's visual only for now: nothing swims, floats or slows down in it.
+- Moving water carries you and enemies along like a conveyor belt: faster with the current, slower against it, drifting if you stand still. It fades as the water settles. A strong current (`WATER_PUSH_MAX`, 120 px/s) outpaces zombies and sweeps them away.
+- You're in water once it reaches 12px above your feet (`WATER_MIN_DEPTH`). Puddles and waterfalls don't count, and there's no push on a ladder. There's no swimming yet.
+- In water, gravity is weaker (`WATER_GRAVITY`) and nothing sinks faster than 150 px/s (`WATER_SINK_SPEED`), so jumps from deep water go higher and falls into it are cushioned. This applies to you and to walking enemies; bodies, TNT and spikes still fall normally.
+- With the grid on (**G**), everything with water at its feet shows the depth, the current's speed (negative is left) and an arrow for the push.
 - `game/water.py` simulates 8px cells that each hold an amount of water. Still water isn't simulated, so it costs nothing until a tile next to it changes. A very large flood slows down rather than lowering the frame rate (`WATER_CELL_BUDGET`).
 - Tuning: the `WATER_*` values in `game/settings.py`.
 

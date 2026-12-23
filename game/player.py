@@ -6,12 +6,13 @@ import pygame
 
 from .cat_sprite import CROUCH_DROP, MARGIN, TOP_MARGIN, draw_cat
 from .settings import (
-    AIR_ACCEL, ALIGN_ASSIST, CLIMB_SPEED, COYOTE_TIME, LADDER_REGRAB_DELAY, FRICTION, GRAVITY, GROUND_ACCEL,
+    AIR_ACCEL, ALIGN_ASSIST, CLIMB_SPEED, COYOTE_TIME, LADDER_REGRAB_DELAY, FRICTION, GROUND_ACCEL,
     HURT_KNOCKBACK, HURT_STUN_TIME, INVULNERABLE_TIME, JUMP_BUFFER, JUMP_CUT,
-    JUMP_SPEED, MAX_FALL_SPEED, PLAYER_CROUCH_HEIGHT, PLAYER_H_TILES, PLAYER_MAX_HEALTH,
+    JUMP_SPEED, PLAYER_CROUCH_HEIGHT, PLAYER_H_TILES, PLAYER_MAX_HEALTH,
     PLAYER_W_TILES, RUN_SPEED, STOMP_BOUNCE, STRIKE_REACH, STRIKE_SHOW_TIME, STRIKE_VERTICAL_REACH,
     STRIKE_VERTICAL_VISUAL_REACH, STRIKE_VISUAL_REACH, TILE,
 )
+from .wading import Wading
 
 STRIDE_LENGTH = 11.0  # px of travel per radian of walk cycle (sets leg speed)
 
@@ -69,6 +70,7 @@ class Player:
         self.prev_rect = self.rect.copy()    # where it was last frame: which side it touched a spike from
         self.anim_time = 0.0
         self.walk_phase = 0.0
+        self.wading = Wading()   # the water it's in; the game keeps this up to date
 
     @property
     def dead(self) -> bool:
@@ -185,9 +187,10 @@ class Player:
             self.jumped = True
             self.crouching = False
 
-        self.vel.y = min(self.vel.y + GRAVITY * dt, MAX_FALL_SPEED)
+        self.vel.y = self.wading.fall(self.vel.y, dt)
 
-        self._move_x(self.vel.x * dt, level)
+        # The current is added to the move, not to vel: friction would eat it, or it would build up
+        self._move_x((self.vel.x + self.wading.push) * dt, level)
         self._move_y(self.vel.y * dt, level)
         self.on_ground = bool(level.solid_rects(self.rect.move(0, 1)))
         self._advance_timers(dt)
@@ -250,7 +253,8 @@ class Player:
         elif dx < 0:
             self.rect.left = max(h.right for h in hits)
         self.pos.x = self.rect.x
-        self.vel.x = 0
+        if self.vel.x * dx > 0:  # not if a current pinned us while we walk away from the wall
+            self.vel.x = 0
 
     def _move_y(self, dy: float, level, nudge: bool = True):
         self.pos.y += dy

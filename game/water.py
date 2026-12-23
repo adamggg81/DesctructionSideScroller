@@ -1,4 +1,4 @@
-"""Water: pools that pour out when the tiles around them break. Visual only for now.
+"""Water: pools that pour out when the tiles around them break, and the currents that makes.
 
 The level is divided into small square water cells (WATER_CELLS_PER_TILE across a tile), each
 holding an amount from 0 (dry) to 1 (full). Every step, water drops into the cell below it if
@@ -8,6 +8,9 @@ drains through an underwater hole until both sides match. Thin films left on a f
 
 Only `active` cells are simulated: ones that just changed, and their neighbours. Still water
 costs nothing until Level.set() reports a changed tile next to it (tile_changed).
+
+Cells have no velocity of their own, so `flow` keeps a fading record of the water that moved
+sideways through each one. sense() turns that into the depth and speed around a body.
 """
 
 import functools
@@ -19,7 +22,7 @@ import pygame
 from .settings import (
     METAL_CORNER_RADIUS, TILE, TILE_CORNER_RADIUS, TILE_FILLET_RADIUS, TILE_OUTLINE, WATER_CELL_BUDGET,
     WATER_CELLS_PER_TILE, WATER_COLOR_DEEP, WATER_COLOR_SHALLOW, WATER_EVAPORATE, WATER_FLOW_REACH,
-    WATER_STEPS_PER_SECOND, WATER_SURFACE_COLOR, WATER_THIN,
+    WATER_FLOW_SMOOTHING, WATER_STEPS_PER_SECOND, WATER_SURFACE_COLOR, WATER_THIN,
 )
 from .tiles import EMPTY, FLORA_TOP_MASK, GRASS, METAL, TILE_TYPES
 
@@ -34,6 +37,7 @@ PRESSED = 0.7           # a cell this full under a ceiling, joined to higher wat
 SHARE_EVERY = 3         # steps between passes that even out joined bodies of water
 SHARE_RATE = 0.25       # most of a cell that one column gives or takes per pass
 SHARE_EPS = 0.3         # cells of height difference left alone
+FLOW_TRACE = 0.002      # recorded flow weaker than this is forgotten
 CEILING_SEARCH = 8 * N  # cells looked along under a ceiling for higher water
 SPLASH_FALL = 6         # cells water must fall before it splashes on landing
 SPLASH_CHANCE = 0.25    # per landing cell per step
@@ -51,6 +55,8 @@ class Water:
         self.amount = [0.0] * len(self.solid)
         self.active: set[int] = set()
         self.falling: dict[int, int] = {}  # cell -> how many cells its water has fallen so far
+        # cell -> amount moved x cells travelled (right is positive), fading over WATER_FLOW_SMOOTHING
+        self.flow: dict[int, float] = {}
         self.splashes: list[tuple[int, int]] = []  # world positions where water landed this frame
         self.time = 0.0
         self._pending = 0.0
@@ -98,6 +104,9 @@ class Water:
     def update(self, dt: float):
         self.time += dt
         self.splashes.clear()
+        if self.flow:
+            fade = math.exp(-dt / WATER_FLOW_SMOOTHING)
+            self.flow = {k: f * fade for k, f in self.flow.items() if abs(f) > FLOW_TRACE}
         if not self.active:
             self._pending = 0.0
             return
@@ -109,7 +118,7 @@ class Water:
             self._step()
 
     def _step(self):
-        amount, solid, width = self.amount, self.solid, self.width
+        amount, solid, width, flow = self.amount, self.solid, self.width, self.flow
         falling, still_falling = self.falling, {}
         evaporate = WATER_EVAPORATE / WATER_STEPS_PER_SECOND
         reach = random.randint(1, WATER_FLOW_REACH)
@@ -148,6 +157,9 @@ class Water:
                 if lower:
                     a = (a + sum(amount[n] for n in lower)) / (len(lower) + 1)
                     for n in lower:
+                        moved = (a - amount[n]) * (n - k) / 2  # half credited to each end
+                        flow[k] = flow.get(k, 0.0) + moved
+                        flow[n] = flow.get(n, 0.0) + moved
                         amount[n] = a
                     changed.update(lower)
                 if solid[below] and a < WATER_THIN and amount[k - width] <= 0:
@@ -186,8 +198,10 @@ class Water:
                 continue
             seen.add(seed)
             stack, surfaces = [seed], []  # surfaces: (height in cells, full cell under it)
+            body, transfers = [], []
             while stack:
                 k = stack.pop()
+                body.append(k)
                 above = k - width
                 if not solid[above] and amount[above] < FULL:
                     surfaces.append((amount[k] + amount[above] - k // width, k))
@@ -207,7 +221,29 @@ class Water:
                 amount[source] -= moved
                 amount[to] += moved
                 changed.update((source, to))
+                transfers.append((source % width, to % width, moved))
+            if transfers:
+                self._record_shared(body, transfers)
         return changed
+
+    def _record_shared(self, body: list[int], transfers: list[tuple[int, int, float]]):
+        """Credit the flow of water that _share_levels moved straight from one column to another.
+        Really it would have passed through every column between, so spread it over their cells:
+        a pool draining through an underwater hole then runs fast in the hole, where it's narrow."""
+        steps = {}  # column -> change in the flow passing through, going right
+        for start, end, moved in transfers:
+            low, high, signed = (start, end, moved) if start < end else (end, start, -moved)
+            steps[low] = steps.get(low, 0.0) + signed
+            steps[high] = steps.get(high, 0.0) - signed
+        columns = {}
+        for k in body:
+            columns.setdefault(k % self.width, []).append(k)
+        passing = 0.0
+        for c in range(min(steps), max(steps)):
+            passing += steps.get(c, 0.0)
+            cells = columns.get(c, ())
+            for k in cells:
+                self.flow[k] = self.flow.get(k, 0.0) + passing / len(cells)
 
     def _reach(self, k: int, step: int, distance: int) -> int:
         """The cell up to `distance` away along the row that water in `k` evens out with. It
@@ -222,6 +258,36 @@ class Water:
             if amount[n] < VISIBLE or (not solid[n + width] and amount[n + width] < FULL):
                 break
         return n
+
+    # ----------------------------------------------------------------- sensing
+    def sense(self, rect: pygame.Rect) -> tuple[float, float]:
+        """The water a body is standing in: (px of water above its feet, sideways speed in px/s).
+
+        Depth is measured up from the bottom of `rect` to the first gap and averaged over its
+        width. Water that's falling past doesn't count."""
+        amount, width = self.amount, self.width
+        first, last = rect.left // CELL, (rect.right - 1) // CELL
+        bottom_row, top_row = (rect.bottom - 1) // CELL, rect.top // CELL
+        if first < 0 or last >= width or top_row < 1 or (bottom_row + 1) * width > len(amount):
+            return 0.0, 0.0
+        depth = volume = moving = 0.0
+        for c in range(first, last + 1):
+            surface = rect.bottom  # y of the top of the water in this column
+            for r in range(bottom_row, top_row - 1, -1):
+                k = r * width + c
+                a = amount[k]
+                if a < VISIBLE or self.falling.get(k, 0) > 2:
+                    break
+                volume += a
+                moving += self.flow.get(k, 0.0)
+                if amount[k - width] < VISIBLE:
+                    surface = min(surface, (r + 1 - a) * CELL)
+                    break
+                surface = r * CELL
+            depth += rect.bottom - max(surface, rect.top)
+        if not volume:
+            return 0.0, 0.0
+        return depth / (last - first + 1), moving / volume * CELL / WATER_FLOW_SMOOTHING
 
     # ----------------------------------------------------------------- drawing
     def draw(self, surface: pygame.Surface, offset: pygame.Vector2):
