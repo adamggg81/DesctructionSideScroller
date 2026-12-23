@@ -10,11 +10,14 @@ from .settings import (
     HURT_KNOCKBACK, HURT_STUN_TIME, INVULNERABLE_TIME, JUMP_BUFFER, JUMP_CUT,
     JUMP_SPEED, PLAYER_CROUCH_HEIGHT, PLAYER_H_TILES, PLAYER_MAX_HEALTH,
     PLAYER_W_TILES, RUN_SPEED, STOMP_BOUNCE, STRIKE_REACH, STRIKE_SHOW_TIME, STRIKE_VERTICAL_REACH,
-    STRIKE_VERTICAL_VISUAL_REACH, STRIKE_VISUAL_REACH, SWIM_HEAD_CLEAR, SWIM_MIN_DEPTH, SWIM_STROKE_SPEED, TILE,
+    STRIKE_VERTICAL_VISUAL_REACH, STRIKE_VISUAL_REACH, SWIM_DRAG, SWIM_HEAD_CLEAR, SWIM_MIN_DEPTH, SWIM_STROKE_SPEED, TILE,
 )
 from .wading import Wading
 
 STRIDE_LENGTH = 11.0  # px of travel per radian of walk cycle (sets leg speed)
+
+SWIM_STROKE_TIME = 0.5  # s a swim stroke's animation takes, before going back to treading water
+SWIM_LEAN = 14.0        # degrees the body leans forward swimming sideways at full speed
 
 # Sword sweeps, in degrees for a right-facing player (0 = forward, 90 = up).
 # Mirrored automatically when facing left. Every swing travels top-to-bottom.
@@ -71,6 +74,8 @@ class Player:
         self.prev_rect = self.rect.copy()    # where it was last frame: which side it touched a spike from
         self.anim_time = 0.0
         self.walk_phase = 0.0
+        self.stroke_time = SWIM_STROKE_TIME  # s since the last swim stroke began (for its animation)
+        self.lean = 0.0          # degrees forward, while swimming
         self.wading = Wading()   # the water it's in; the game keeps this up to date
 
     @property
@@ -179,6 +184,8 @@ class Player:
             self.vel.x = approach(self.vel.x, move * RUN_SPEED, accel * dt)
         elif self.on_ground:
             self.vel.x = approach(self.vel.x, 0, FRICTION * dt)
+        elif self.swimming:
+            self.vel.x = approach(self.vel.x, 0, SWIM_DRAG * dt)
 
         self.coyote = COYOTE_TIME if self.on_ground else max(0.0, self.coyote - dt)
         self.jump_buffer = max(0.0, self.jump_buffer - dt)
@@ -208,6 +215,7 @@ class Player:
         self.vel.y = min(self.vel.y, -(JUMP_SPEED if at_surface else SWIM_STROKE_SPEED))
         self.jump_buffer = 0.0
         self.stroking = True
+        self.stroke_time = 0.0
         self.jumped = at_surface  # only the leap makes the jump sound
 
     def _climb(self, dt: float, move: int, climb: int, level) -> bool:
@@ -241,10 +249,18 @@ class Player:
     def _advance_timers(self, dt: float):
         self.strike_timer = max(0.0, self.strike_timer - dt)
         self.anim_time += dt
+        self.stroke_time += dt
+        lean = SWIM_LEAN * min(1.0, abs(self.vel.x) / RUN_SPEED) if self.swimming else 0.0
+        self.lean = approach(self.lean, lean, SWIM_LEAN * 6 * dt)
         if self.walking:
             self.walk_phase += abs(self.vel.x or self.vel.y) * dt / STRIDE_LENGTH
         else:
             self.walk_phase = 0.0
+
+    @property
+    def swimming(self) -> bool:
+        """Off the ground in water deep enough to swim in."""
+        return not self.on_ground and not self.climbing and self.wading.depth >= SWIM_MIN_DEPTH
 
     @property
     def walking(self) -> bool:
@@ -415,10 +431,15 @@ class Player:
             local_angle = sword_angle if self.facing > 0 else 180.0 - sword_angle
         airborne = not self.on_ground and not self.climbing
         sprite = draw_cat(self.walk_phase, self.walking, airborne, self.vel.y < 0,
-                          self.anim_time, local_angle, self.crouching)
+                          self.anim_time, local_angle, self.crouching,
+                          self.stroke_time / SWIM_STROKE_TIME if self.swimming else None)
         if self.facing < 0:
             sprite = pygame.transform.flip(sprite, True, False)
-        surface.blit(sprite, (r.x - MARGIN, r.y - TOP_MARGIN))
+        spot = sprite.get_rect(topleft=(r.x - MARGIN, r.y - TOP_MARGIN))
+        if self.lean and sword_angle is None:  # upright while striking, so the paw stays on the sword
+            sprite = pygame.transform.rotate(sprite, -self.lean * self.facing)
+            spot = sprite.get_rect(center=spot.center)
+        surface.blit(sprite, spot)
 
         if sword_angle is not None:
             pivot = self.sword_pivot() - offset

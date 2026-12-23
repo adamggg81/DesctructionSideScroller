@@ -33,11 +33,38 @@ def _bezier(p0, c, p1, t):
     return (a * p0[0] + b * c[0] + d * p1[0], a * p0[1] + b * c[1] + d * p1[1])
 
 
+def _mix(a, b, t):
+    """From a (t = 0) to b (t = 1), easing in and out. Numbers or points."""
+    t = max(0.0, min(1.0, t))
+    t = t * t * (3 - 2 * t)
+    if isinstance(a, tuple):
+        return tuple(p + (q - p) * t for p, q in zip(a, b))
+    return a + (b - a) * t
+
+
+def _swim_pose(stroke: float, time: float):
+    """(arm angle, back foot, front foot) while swimming. The angle is the front arm's (0 = forward,
+    90 = up); the back arm mirrors it. Feet are relative to the hitbox's left edge and the floor.
+
+    A stroke runs from 0 to 1: the arms sweep from in front down to the sides while tucked legs
+    kick straight, then both ease back to treading water. From 1 on it just treads.
+    """
+    paddle = math.sin(time * 6.0)
+    tread = (-20 + paddle * 18, (9 + paddle * 3, -5 - paddle * 3), (23 + paddle * 3, -5 + paddle * 3))
+    if stroke >= 1:
+        return tread
+    kick = stroke / 0.35
+    pose = (_mix(30, -80, stroke / 0.45), _mix((5, -11), (13, -2), kick), _mix((27, -11), (20, -2), kick))
+    return tuple(_mix(p, t, (stroke - 0.55) / 0.45) for p, t in zip(pose, tread))
+
+
 def draw_cat(walk_phase: float, walking: bool, airborne: bool, rising: bool,
-             time: float, sword_angle: float | None = None, crouching: bool = False) -> pygame.Surface:
+             time: float, sword_angle: float | None = None, crouching: bool = False,
+             swim: float | None = None) -> pygame.Surface:
     """Return the cat drawn facing right for the given animation state.
 
     `sword_angle` is the swing angle in degrees (0 = forward, 90 = up) while striking.
+    `swim` is None out of the water, else how far through a swim stroke it is (see _swim_pose).
     """
     s = pygame.Surface(CANVAS_SIZE, pygame.SRCALPHA)
     ox = MARGIN  # hitbox left edge on the canvas
@@ -50,11 +77,13 @@ def draw_cat(walk_phase: float, walking: bool, airborne: bool, rising: bool,
     if crouching:
         bob += CROUCH_DROP
     floor = CANVAS_SIZE[1]
+    if swim is not None:
+        swim_angle, swim_back, swim_front = _swim_pose(swim, time)
 
     # ---- tail (behind everything), swishing
     sway = math.sin(time * 3.0) * 4 + swing * 3
     base = (ox + 7, 50 + bob)
-    tip = (ox - 4 + sway, 26 + bob + (6 if airborne else 0))
+    tip = (ox - 4 + sway, 26 + bob + (18 if swim is not None else 6 if airborne else 0))  # trails in water
     ctrl = (ox - 8, 54 + bob)
     pts = [_bezier(base, ctrl, tip, i / 9) for i in range(10)]
     for i, p in enumerate(pts):
@@ -67,6 +96,9 @@ def draw_cat(walk_phase: float, walking: bool, airborne: bool, rising: bool,
     if crouching:  # knees bent out to the sides, feet planted
         back_foot = (ox + 6, floor - 2)
         front_foot = (ox + 25, floor - 2)
+    elif swim is not None:
+        back_foot = (ox + swim_back[0], floor + swim_back[1])
+        front_foot = (ox + swim_front[0], floor + swim_front[1])
     elif airborne:
         back_foot = (ox + 9, floor - 7 if rising else floor - 3)
         front_foot = (ox + 22, floor - 9 if rising else floor - 4)
@@ -83,7 +115,10 @@ def draw_cat(walk_phase: float, walking: bool, airborne: bool, rising: bool,
 
     # ---- back arm (behind body)
     shoulder = (ox + 16, 40 + bob)
-    if airborne:
+    if swim is not None:
+        reach = pygame.Vector2(-14, 0).rotate(swim_angle)
+        back_hand = (shoulder[0] + reach.x, shoulder[1] + reach.y)
+    elif airborne:
         back_hand = (ox + 8, 32 + bob)
     else:
         back_hand = (ox + 16 + swing * 5, 52 + bob)
@@ -104,6 +139,9 @@ def draw_cat(walk_phase: float, walking: bool, airborne: bool, rising: bool,
     front_shoulder = (ox + 18, 41 + bob)
     if sword_angle is not None:
         reach = pygame.Vector2(1, 0).rotate(-sword_angle) * 10
+        hand = (front_shoulder[0] + reach.x, front_shoulder[1] + reach.y)
+    elif swim is not None:
+        reach = pygame.Vector2(14, 0).rotate(-swim_angle)
         hand = (front_shoulder[0] + reach.x, front_shoulder[1] + reach.y)
     elif airborne:
         hand = (ox + 26, 34 + bob)

@@ -160,6 +160,7 @@ WATER_DRAG = 3000.0             # px/s^2: how hard water brakes a body that fall
 SWIM_MIN_DEPTH = 32             # px of water above the player's feet before jump swims (shallower: jumps from the ground only)
 SWIM_STROKE_SPEED = 300.0       # px/s upward set by each press of jump while underwater (about 1.25 tiles a stroke)
 SWIM_HEAD_CLEAR = 8             # px of the player's top out of the water that make a press a full jump, to leap out
+SWIM_DRAG = 440.0               # px/s^2 slowing a swimmer who isn't steering: from RUN_SPEED to a stop in half a second
 WATER_MIN_FLOW = 8.0            # px/s: water moving slower than this counts as still
 WATER_FLOW_SMOOTHING = 0.2      # s over which the water's speed is averaged
 WATER_COLOR_SHALLOW = (70, 150, 215, 135)  # red, green, blue, opacity (0-255)
