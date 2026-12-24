@@ -111,6 +111,8 @@ MOLE_SPEED = 80.0            # px/s through open tunnel
 MOLE_DIG_TIME_DIRT = 0.35    # s to dig out one dirt tile, before it moves in
 MOLE_DIG_TIME_STONE = 0.9    # same for stone. It can't dig metal or TNT
 MOLE_TURN_CHANCE = 0.25      # chance at each tile that a wandering mole turns instead of going straight on
+MOLE_BORED_TIME = 8.0        # s awake without digging anything before a wandering mole sets off for fresh rock,
+                             # through open caves if need be
 MOLE_ACTIVE_RANGE = 20       # tiles: farther from you than this it sleeps, so it can't hollow out the level unseen
 MOLE_CHASE_IN_TUNNELS = True  # it only starts chasing while you're in a tile a mole dug (any mole). False: anywhere
 MOLE_CHASE_RANGE = 8         # tiles, straight through rock: you must also be closer than this for it to start...

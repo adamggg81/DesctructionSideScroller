@@ -9,7 +9,8 @@ any other mole dug, but over a hole made by anything else, or with the rock arou
 falls with normal physics until it lands, then goes back to moving by cells.
 
 Far from the player it sleeps. Nearer, it wanders, keeping to rock and its own tunnels rather than breaking
-into caves. If they set foot in any mole's tunnel close by, it chases them, by whichever way is quickest: digging, or along open tunnels and
+into caves. When it has dug all it can that way, it sets off for the nearest fresh rock, across caves if
+need be, and it can climb the walls and ceiling of a mole-dug hollow to get there. If they set foot in any mole's tunnel close by, it chases them, by whichever way is quickest: digging, or along open tunnels and
 cave floors. It can't climb in the open, so to reach a ledge it goes up through the rock.
 """
 
@@ -21,8 +22,8 @@ import random
 import pygame
 
 from ..settings import (
-    MOLE_ACTIVE_RANGE, MOLE_CHASE_IN_TUNNELS, MOLE_CHASE_RANGE, MOLE_DIG_TIME_DIRT, MOLE_DIG_TIME_STONE,
-    MOLE_EMERGE_TIME, MOLE_GIVE_UP_RANGE, MOLE_HITBOX, MOLE_REST_TIME, MOLE_SPEED, MOLE_TURN_CHANCE, TILE,
+    MOLE_ACTIVE_RANGE, MOLE_BORED_TIME, MOLE_CHASE_IN_TUNNELS, MOLE_CHASE_RANGE, MOLE_DIG_TIME_DIRT,
+    MOLE_DIG_TIME_STONE, MOLE_EMERGE_TIME, MOLE_GIVE_UP_RANGE, MOLE_HITBOX, MOLE_REST_TIME, MOLE_SPEED, MOLE_TURN_CHANCE, TILE,
 )
 from ..tiles import DIRT, EMPTY, STONE
 from .base import Enemy
@@ -63,6 +64,9 @@ class Mole(Enemy):
         self.bumped = False       # True once another enemy has just turned it back
         self.asleep = False
         self.chasing = False
+        self.bored = 0.0          # s it has been awake and wandering since it last dug anything
+        self.outing = None        # the cell of fresh rock it's off to, having run out where it was
+        self.climbing = False     # True on an outing, or planning one: it can hold on to any rock it touches
         self.avoid = None         # the cell another enemy just kept it out of: its next route goes around
         self.wait = 0.0           # s until it looks for a route again, when it's as close as it can get
         self.rest = 0.0           # > 0 while it's stopped after touching the player
@@ -100,6 +104,9 @@ class Mole(Enemy):
         self.asleep = not self.chasing and distance > MOLE_ACTIVE_RANGE
         if not self.asleep:
             self.anim += dt
+            self.bored += dt
+        if self.chasing:
+            self.bored, self.outing, self.climbing = 0.0, None, False
         if not self.loose and self.should_fall(level):
             self.loose = True
             self.digging = None
@@ -118,10 +125,11 @@ class Mole(Enemy):
         if self.rest > 0:
             return
         if self.digging is None:
-            if not self.chasing:
+            if self.chasing:
+                if self.wait > 0 or not self.head_for(level, self.ways_to_reach(level, player.rect)):
+                    return
+            elif not self.go_on_outing(level):
                 self.choose_heading(level)
-            elif self.wait > 0 or not self.head_for(level, player):
-                return
         ahead = self.cell[0] + self.heading[0], self.cell[1] + self.heading[1]
         tile = level.get(*ahead)
         if tile in DIG_TIMES:
@@ -131,6 +139,7 @@ class Mole(Enemy):
             if self.dig_time >= DIG_TIMES[tile]:
                 self.digs.append(ahead)  # the game breaks it; next frame it's open, so move in
                 level.mole_tunnels.add(ahead)
+                self.bored = 0.0
                 feet = player.rect.move(0, 1)
                 if feet.bottom - 1 == ahead[1] * TILE and feet.colliderect(level.cell_rect(*ahead)):
                     self.emerging = MOLE_EMERGE_TIME
@@ -146,9 +155,47 @@ class Mole(Enemy):
                    for row in range(rect.top // TILE, (rect.bottom - 1) // TILE + 1)
                    for col in range(rect.left // TILE, (rect.right - 1) // TILE + 1))
 
-    def head_for(self, level, player) -> bool:
-        """Face the next cell on the way to the player. False if it's already as close as it can get."""
-        path = self.find_path(level, player)
+    def go_on_outing(self, level) -> bool:
+        """When it's bored, face the next cell on the way to fresh rock. False if it's happy to
+        wander where it is, or there's none it can get to."""
+        if self.outing is None and self.bored >= MOLE_BORED_TIME:
+            self.bored = 0.0  # if there's nowhere to go, it's a while before it looks again
+            self.climbing = True
+            self.outing = self.find_fresh_rock(level)
+        if self.outing is None:
+            self.climbing = False
+            return False
+        # It gives up if it's still walking after a while: something may keep blocking its way
+        if self.cell == self.outing or self.bored >= 2 * MOLE_BORED_TIME or not self.head_for(level, {self.outing}):
+            self.outing, self.climbing = None, False
+            return False
+        return True
+
+    def find_fresh_rock(self, level) -> tuple[int, int] | None:
+        """The quickest cell to get to with solid rock all around it, or if there's none left, the
+        quickest it can dig at all."""
+        reach = range(-MOLE_GIVE_UP_RANGE, MOLE_GIVE_UP_RANGE + 1)
+        rock = {(self.cell[0] + dc, self.cell[1] + dr) for dr in reach for dc in reach
+                if level.get(self.cell[0] + dc, self.cell[1] + dr) in DIG_TIMES}
+        fresh = {(col, row) for col, row in rock
+                 if all((col + dc, row + dr) in rock for dr in (-1, 0, 1) for dc in (-1, 0, 1))}
+        for goals in (fresh, rock):
+            path = self.find_path(level, goals, or_nearest=False)
+            if path:
+                return path[-1]
+        return None
+
+    @staticmethod
+    def ways_to_reach(level, body: pygame.Rect) -> set[tuple[int, int]]:
+        """The cells to get to in order to touch the player, whose rect is `body`."""
+        goals = {(body.centerx // TILE, row) for row in range(body.top // TILE, (body.bottom - 1) // TILE + 1)}
+        # Digging out the floor they're standing on will do as well
+        return goals | {(col, body.bottom // TILE) for col in range(body.left // TILE, (body.right - 1) // TILE + 1)
+                        if level.get(col, body.bottom // TILE) in DIG_TIMES}
+
+    def head_for(self, level, goals: set[tuple[int, int]]) -> bool:
+        """Face the next cell on the way to one of `goals`. False if it's already as close as it can get."""
+        path = self.find_path(level, goals)
         self.avoid, self.bumped = None, False
         if not path:
             self.wait = REPLAN_TIME
@@ -158,17 +205,12 @@ class Mole(Enemy):
             self.facing = self.heading[0]
         return True
 
-    def find_path(self, level, player) -> list[tuple[int, int]]:
-        """The quickest cells to dig or walk through to reach the player, or if there's no way
-        (they're in mid-air, or behind metal), to the reachable cell nearest them."""
-        body = player.rect
-        goals = {(body.centerx // TILE, row) for row in range(body.top // TILE, (body.bottom - 1) // TILE + 1)}
-        # Digging out the floor they're standing on will do as well
-        goals |= {(col, body.bottom // TILE) for col in range(body.left // TILE, (body.right - 1) // TILE + 1)
-                  if level.get(col, body.bottom // TILE) in DIG_TIMES}
-
+    def find_path(self, level, goals: set[tuple[int, int]], or_nearest: bool = True) -> list[tuple[int, int]]:
+        """The quickest cells to dig or walk through to reach any of `goals`. If there's no way (the
+        player is in mid-air, or behind metal), the way to the reachable cell nearest them, or with
+        `or_nearest=False`, none."""
         def away(cell):
-            return min(math.dist(cell, goal) for goal in goals)
+            return min(math.dist(cell, goal) for goal in goals) if or_nearest else math.inf
 
         start = self.cell
         came_from, times = {start: None}, {start: 0.0}
@@ -186,7 +228,7 @@ class Mole(Enemy):
                 dug.append(before)
                 before = came_from[before]
             falling = self.would_fall(level, cell, dug)
-            if not falling:  # it can't stop where it would fall
+            if or_nearest and not falling:  # it can't stop where it would fall
                 nearest = min(nearest, (away(cell), time, cell))
             for dc, dr in ((0, 1),) if falling else DIRECTIONS:
                 nxt = cell[0] + dc, cell[1] + dr
@@ -215,7 +257,9 @@ class Mole(Enemy):
         if level.is_solid(*below) and below not in dug:
             return False
         moles_own = below in self.tunnel or below in level.mole_tunnels or below in dug
-        return not moles_own or not self.clings(level, cell, dug)
+        if not moles_own:
+            return True
+        return not (self.enclosed(level, cell, dug, grip=1) if self.climbing else self.clings(level, cell, dug))
 
     @staticmethod
     def can_hold(level, cell: tuple[int, int]) -> bool:
@@ -239,11 +283,11 @@ class Mole(Enemy):
                 or solid(col - 1, row + 1) and solid(col + 1, row + 1))
 
     @staticmethod
-    def enclosed(level, cell: tuple[int, int], dug=()) -> bool:
-        """Enough of the 8 cells around it are solid that it's in a tunnel, not in the open."""
+    def enclosed(level, cell: tuple[int, int], dug=(), grip: int = GRIP) -> bool:
+        """Enough (`grip`) of the 8 cells around it are solid that it's in a tunnel, not in the open."""
         col, row = cell
         return sum(level.is_solid(col + dc, row + dr) and (col + dc, row + dr) not in dug
-                   for dr in (-1, 0, 1) for dc in (-1, 0, 1) if dc or dr) >= GRIP
+                   for dr in (-1, 0, 1) for dc in (-1, 0, 1) if dc or dr) >= grip
 
     def claim_hollow(self, level):
         """Treat the open space it's in as its own tunnel, once a blast or a fall has left it in the
