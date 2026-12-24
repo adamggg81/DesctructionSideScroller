@@ -4,8 +4,9 @@ It moves one whole cell at a time, the way pushed TNT does: pick a neighbouring 
 if it's solid, then slide to its center. Every move starts and ends centered on a cell, so it can
 always turn, whatever its hitbox size, and gravity, currents and knockback don't affect it.
 
-That only works while it has something to hold on to. If the rock around it is blown or dug away
-it comes loose: it falls with normal physics until it lands, then goes back to moving by cells.
+That only works while it has something to hold on to. It clings to the shafts and crossings it dug
+itself, but over a hole made by anything else, or with the rock around it gone, it comes loose: it
+falls with normal physics until it lands, then goes back to moving by cells.
 
 For now it only wanders, keeping to rock and its own tunnels rather than breaking into caves.
 """
@@ -53,6 +54,8 @@ class Mole(Enemy):
         self.digging = None       # the solid cell it's digging out, if any
         self.dig_time = 0.0       # s spent on that cell so far
         self.tunnel = {cell}      # cells it has been in: open, but not part of a cave
+        self.crowded = False      # True if another enemy, such as one on its head, keeps it off center in its cell
+        self.bumped = False       # True once another enemy has just turned it back
         self.loose = False        # True while falling, with nothing to hold on to
         self.anim = random.uniform(0, 10)
 
@@ -68,7 +71,7 @@ class Mole(Enemy):
     # ------------------------------------------------------------------ AI
     def think(self, dt, level, player, view):
         self.anim += dt
-        if not self.loose and not self.can_hold(level, self.body_cell):
+        if not self.loose and self.should_fall(level):
             self.loose = True
             self.digging = None
             self.vel.update(0, 0)
@@ -77,7 +80,7 @@ class Mole(Enemy):
             middle = self._centered_in(self.body_cell).x
             self.vel.x = max(-MOLE_SPEED, min(MOLE_SPEED, (middle - self.pos.x) * 10))
             return
-        if self.target != self.cell or self.pos != self._centered_in(self.cell):
+        if self.target != self.cell or (self.pos != self._centered_in(self.cell) and not self.crowded):
             return  # still sliding: see move()
 
         if self.digging is None:
@@ -92,14 +95,23 @@ class Mole(Enemy):
                 self.digs.append(ahead)  # the game breaks it; next frame it's open, so move in
         else:
             self.digging = None
-            if tile == EMPTY and self.can_hold(level, ahead):
+            if tile == EMPTY:
                 self.target = ahead
 
     @staticmethod
     def can_hold(level, cell: tuple[int, int]) -> bool:
-        """There's a floor under the cell, or enough rock around it to cling to."""
+        """There's a floor under the cell, or enough rock around it to cling to. This is what it
+        looks for in a cell to move to: it doesn't notice a hole someone else made (should_fall)."""
         col, row = cell
         return level.is_solid(col, row + 1) or Mole.enclosed(level, cell)
+
+    def should_fall(self, level) -> bool:
+        """Nothing under it, and either the hole below isn't its own digging or there's too
+        little rock around to cling to."""
+        col, row = self.body_cell
+        if level.is_solid(col, row + 1):
+            return False
+        return (col, row + 1) not in self.tunnel or not self.enclosed(level, (col, row))
 
     @staticmethod
     def enclosed(level, cell: tuple[int, int]) -> bool:
@@ -128,9 +140,13 @@ class Mole(Enemy):
         back = -self.heading[0], -self.heading[1]
         cells = {d: (col + d[0], row + d[1]) for d in DIRECTIONS}
         options = [d for d, cell in cells.items() if self.in_rock(level, cell)]
-        if not options:  # e.g. a blast opened up its tunnel: anywhere it can go will do
+        if not options or (self.bumped and options == [back]):
+            # Its tunnel was blasted open, or another enemy has it penned in: anywhere it can go will do
             options = [d for d, cell in cells.items() if level.get(*cell) in DIG_TIMES
                        or level.get(*cell) == EMPTY and self.can_hold(level, cell)]
+        if not options:  # stranded on a ledge: step off
+            options = [d for d, cell in cells.items() if d != (0, -1) and level.get(*cell) == EMPTY]
+        self.bumped = False
         if len(options) > 1 and back in options:
             options.remove(back)
         if options and (self.heading not in options or random.random() < MOLE_TURN_CHANCE):
@@ -151,29 +167,48 @@ class Mole(Enemy):
     def move(self, dt, level, blockers):
         if self.loose:
             super().move(dt, level, blockers)
-            if self.on_ground and self.can_hold(level, self.body_cell):
+            # Only once it's wholly over a floor: the edge of the hole it's falling into doesn't count
+            col, row = self.body_cell
+            if self.on_ground and level.is_solid(col, row + 1) and level.cell_rect(col, row).contains(self.rect):
                 self.loose = False
                 self.cell = self.target = self.body_cell  # slides from where it landed to the center
                 self.claim_hollow(level)
             return
 
         self.vel.update(0, 0)  # it's holding on: knockback doesn't move it
+        self.crowded = False
         if self.target != self.cell and level.is_solid(*self.target):
             self.turn_back()   # something moved in first, such as TNT
         goal = self._centered_in(self.target)
         if self.pos == goal:
             return
         pos = self.pos.move_towards(goal, MOLE_SPEED * dt)
-        rect = self.rect.copy()
-        rect.topleft = (round(pos.x), round(pos.y))
-        if self._newly_touching(self.rect, blockers, rect):
-            self.turn_back()   # another enemy is in the way
-            return
+        if self._bumps(pos, blockers):
+            # Perhaps only because it's also centering itself, with something on its head: go straight
+            if self.heading[0]:
+                pos.y = self.pos.y
+            else:
+                pos.x = self.pos.x
+            if pos == self.pos or self._bumps(pos, blockers):
+                self.bumped = True
+                if level.cell_rect(*self.target).contains(self.rect):
+                    self.cell = self.target  # near enough: it can move on from anywhere inside the cell
+                    self.tunnel.add(self.cell)
+                    self.crowded = True
+                else:
+                    self.turn_back()
+                return
         self.pos = pos
-        self.rect.topleft = rect.topleft  # in place: other enemies hold this rect as a blocker
+        self.rect.topleft = (round(pos.x), round(pos.y))  # in place: other enemies hold this rect as a blocker
         if self.pos == goal:
             self.cell = self.target
             self.tunnel.add(self.cell)
+
+    def _bumps(self, pos: pygame.Vector2, blockers) -> bool:
+        """Moving to `pos` would run it into another enemy."""
+        rect = self.rect.copy()
+        rect.topleft = (round(pos.x), round(pos.y))
+        return bool(self._newly_touching(self.rect, blockers, rect))
 
     def turn_back(self):
         if self.target != self.cell:
