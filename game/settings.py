@@ -100,6 +100,14 @@ BAT_PATH_RANGE = 30          # tiles: with no clear line to the player it flies 
 BAT_REPLAN_TIME = 0.4        # s between path searches
 BAT_ROOM_CHANCE = 0.5        # chance each cave room (except the start) gets a bat on its ceiling
 
+# Mole
+MOLE_HITBOX = 26             # px, square: what touches you and what your sword hits. At most TILE (32). It's
+                             # always drawn a full tile wide, and can turn in its tunnels at any size
+MOLE_SPEED = 80.0            # px/s through open tunnel
+MOLE_DIG_TIME_DIRT = 0.35    # s to dig out one dirt tile, before it moves in
+MOLE_DIG_TIME_STONE = 0.9    # same for stone. It can't dig metal or TNT
+MOLE_TURN_CHANCE = 0.25      # chance at each tile that a wandering mole turns instead of going straight on
+
 # Bodies left behind by defeated enemies: crumple, flash, then explode
 CORPSE_CRUMPLE_TIME = 0.3    # seconds of the slump-to-the-floor animation
 CORPSE_FLASHES = 3

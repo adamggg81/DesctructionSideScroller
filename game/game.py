@@ -10,7 +10,7 @@ from .exit_door import ExitDoor
 from .ladder import Ladder
 from .music import Music
 from .sfx import Sfx
-from .enemies import Arrow, Bat, Corpse, Enemy, Skeleton, Zombie
+from .enemies import Arrow, Bat, Corpse, Enemy, Mole, Skeleton, Zombie
 from .level import EMPTY, TILE_TYPES, TNT, Level
 from .player import DIRECTIONS, Player
 from .settings import (
@@ -92,10 +92,13 @@ class Game:
 
     @staticmethod
     def make_enemy(letter: str, cell: tuple[int, int]) -> Enemy:
-        """An enemy from a test level's map: its feet in `cell` (a bat hangs in it)."""
+        """An enemy from a test level's map: its feet in `cell` (a bat hangs in it,
+        a mole is centered in it)."""
         col, row = cell
         if letter == "B":
             return Bat(cell)
+        if letter == "D":
+            return Mole(cell)
         kind = {"Z": Zombie, "K": Skeleton}[letter]
         return kind(pygame.Vector2(col * TILE, (row + 1 - kind.HEIGHT_TILES) * TILE))
 
@@ -204,6 +207,9 @@ class Game:
                 enemy.noise = None
             self.arrows += enemy.projectiles
             enemy.projectiles.clear()
+            for cell in enemy.digs:
+                self.break_tile(*cell, debris=6, count=False)
+            enemy.digs.clear()
         self.check_enemy_contact()
         self.update_spikes(dt)
         self.update_tnt(dt)
@@ -415,12 +421,7 @@ class Game:
                 self.ignite(self.tnt_at(col, row))
                 arrow.alive = False
             elif tile != EMPTY:
-                center = pygame.Vector2(self.level.cell_rect(col, row).center)
-                if TILE_TYPES[tile].destructible:
-                    self.level.set(col, row, EMPTY)
-                    self.effects.debris(center, TILE_TYPES[tile].color, 8)
-                    self.tiles_destroyed += 1
-                else:
+                if not self.break_tile(col, row, debris=8):
                     self.effects.sparks(pygame.Vector2(arrow.tip), pygame.Vector2(arrow.dir, 0))
                 arrow.alive = False
         self.arrows = [a for a in self.arrows if a.alive]
@@ -465,6 +466,18 @@ class Game:
         else:
             self.sfx.play(name, pygame.Vector2(where), pygame.Vector2(self.player.rect.center), self.camera.pos.x)
 
+    def break_tile(self, col: int, row: int, debris: int = 12, count: bool = True) -> bool:
+        """Destroy a tile, throwing `debris` bits. Returns False, changing nothing, if there's no
+        destructible tile there. `count=False` leaves it out of the "Tiles destroyed" total."""
+        tile = self.level.get(col, row)
+        if tile not in TILE_TYPES or not TILE_TYPES[tile].destructible:
+            return False
+        self.level.set(col, row, EMPTY)
+        self.effects.debris(pygame.Vector2(self.level.cell_rect(col, row).center), TILE_TYPES[tile].color, debris)
+        if count:
+            self.tiles_destroyed += 1
+        return True
+
     def explode(self, cell: tuple[int, int], r: int, damage: int, knockback: float):
         """Blast every cell within r tiles of `cell` (a square: 3x3 at radius 1, 5x5 at radius 2):
         break destructible tiles, light any TNT, hurt the player and enemies."""
@@ -473,12 +486,7 @@ class Game:
         center = pygame.Vector2(blast.center)
         for dr in range(-r, r + 1):
             for dc in range(-r, r + 1):
-                tile = self.level.get(col + dc, row + dr)
-                if tile in TILE_TYPES and TILE_TYPES[tile].destructible:  # TNT is lit below instead
-                    self.level.set(col + dc, row + dr, EMPTY)
-                    self.effects.debris(pygame.Vector2(self.level.cell_rect(col + dc, row + dr).center),
-                                        TILE_TYPES[tile].color)
-                    self.tiles_destroyed += 1
+                self.break_tile(col + dc, row + dr)  # TNT is lit below instead
         self.effects.explosion(center, TILE * (r + 0.5))
         self.play_sound("explosion", center)
         self.camera.add_shake(6 + 2 * r)
@@ -522,17 +530,12 @@ class Game:
             if block:
                 self.ignite(block)
                 break
-            tile = self.level.get(col, row)
-            if tile == EMPTY:
+            if self.level.get(col, row) == EMPTY:
                 continue
-            center = pygame.Vector2(self.level.cell_rect(col, row).center)
-            tile_type = TILE_TYPES[tile]
-            if tile_type.destructible:
-                self.level.set(col, row, EMPTY)
-                self.effects.debris(center, tile_type.color)
+            if self.break_tile(col, row):
                 self.camera.add_shake(2.5)
-                self.tiles_destroyed += 1
             else:
+                center = pygame.Vector2(self.level.cell_rect(col, row).center)
                 self.effects.sparks(center - d * (TILE / 2), d)
                 self.camera.add_shake(1)
             break
@@ -603,7 +606,7 @@ class Game:
         controls = [
             "A/D move   SPACE jump   SHIFT crouch   J/click: strike (hold W/S: up/down)   G grid   R new level",
             "Right-click: place ladder   hold W/S at a ladder: climb   SPACE: jump off   W/UP at door: exit",
-            f"1-{len(test_levels.LEVELS)}: test levels (R restarts one)   0: back to random levels   M mute",
+            f"1-{min(9, len(test_levels.LEVELS))}: test levels (R restarts one)   0: back to random levels   M mute",
         ]
         for i, text in enumerate(controls):
             self._text(text, (10, SCREEN_HEIGHT - 4 - 20 * (len(controls) - i)), alpha=170)
