@@ -21,8 +21,8 @@ pygame-ce is used because the original `pygame` package has no build for Python 
 
 - **A / D** or arrow keys: move
 - **Space**: jump (hold for a higher jump, up to 2 tiles). In deep water, tap to swim up
-- **Shift**: crouch (only on the ground; you can turn around but not walk). Crouching lowers your hitbox from 64px to 48px (`PLAYER_CROUCH_HEIGHT`), low enough to duck under skeleton arrows
-- **J** or **left mouse**: swing the sword top-to-bottom in the direction you face. It reaches both tiles beside you but breaks only one per swing: the upper one first, then the lower. Crouching flips that to lower first. Hold **W** to strike up or **S** to strike down. Enemies are hit up to 1.5 tiles away (`STRIKE_REACH` sideways, `STRIKE_VERTICAL_REACH` up and down), but never through a solid tile (a sideways strike hits a low wall rather than the enemy standing behind it, though an enemy on top of the wall can be hit), and tiles only break when right next to you
+- **Shift**: crouch (only on the ground). Moving while crouched crawls at half speed (`CROUCH_SPEED`). Crouching halves your height from 64px to 32px (`PLAYER_CROUCH_HEIGHT`), low enough to duck under skeleton arrows and fit through 1-tile tunnels, including the ones moles dig. If there's no room to stand up when you let go, you stay crouched until there is, and can't jump or climb a ladder. You can't push TNT while crouched. Standing up into a ceiling spike hurts
+- **J** or **left mouse**: swing the sword top-to-bottom in the direction you face. It reaches both tiles beside you but breaks only one per swing: the upper one first, then the lower. Crouching flips that to lower first, and under a low ceiling only the lower one. Hold **W** to strike up or **S** to strike down. Enemies are hit up to 1.5 tiles away (`STRIKE_REACH` sideways, `STRIKE_VERTICAL_REACH` up and down), but never through a solid tile (a sideways strike hits a low wall rather than the enemy standing behind it, though an enemy on top of the wall can be hit), and tiles only break when right next to you
 - **Right mouse**: place a ladder (see below)
 - **W / Up** while standing in the yellow exit door: win the level
 - **G**: toggle the grid overlay (also shows water currents)
@@ -45,6 +45,7 @@ Small hand-made levels for playtesting specific situations, defined as ASCII map
 8. `water`: a pool to drain through its wall, one overhead to break from below, and one with TNT against its wall.
 9. `push`: TNT to push into another block, a hole, over spikes, out from under a stack, against a zombie and off a ledge.
 10. `mole_dig`: moles tunneling through the rock under you, around metal and TNT and through stone. The number keys only go up to 9, so load it with `--test mole_dig`.
+11. `crawl`: a 1-tile tunnel, TNT under a ceiling spike, a ledge to crawl off, a flooded passage, and a tunnel with a pit in its floor. Load it with `--test crawl`.
 
 The map legend is at the top of `game/test_levels.py`: one character per tile (`.` open, `#` dirt, `S` stone, `M` metal, `T` TNT, `^`/`v` floor/ceiling spikes, `P` player, `E` exit door, `Z` zombie, `K` skeleton, `B` bat, `D` mole, `~` water). Maps get a metal border and are padded to at least a screen. Test levels place only what their map shows: no random enemies, ceiling spikes or TNT. To add one, append it to `LEVELS`; it gets the next number key (after the 9th, load it by name).
 

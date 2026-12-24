@@ -213,7 +213,7 @@ class Game:
         move = (keys[pygame.K_d] or keys[pygame.K_RIGHT]) - (keys[pygame.K_a] or keys[pygame.K_LEFT])
         crouch = keys[pygame.K_LSHIFT] or keys[pygame.K_RSHIFT]
         climb = (keys[pygame.K_s] or keys[pygame.K_DOWN]) - (keys[pygame.K_w] or keys[pygame.K_UP])
-        self.push_tnt(dt, 0 if crouch else move)
+        self.push_tnt(dt, 0 if crouch or self.player.crouching else move)
         falling_tnt = [t.rect for t in self.tnts if not t.in_grid]
         self.player.update(dt, move, self.level, crouch, climb, self.ladders, falling_tnt)
         if self.player.jumped:
@@ -268,11 +268,14 @@ class Game:
         self.camera.update(dt, self.player.rect)
 
     def place_ladder(self):
-        """Use a ladder from the inventory: its base goes in the player's head cell."""
+        """Use a ladder from the inventory: its base goes in the player's head cell (where
+        it would be standing up, if crouching), or at their feet if there's a low ceiling."""
         player = self.player
         if self.ladders_left <= 0 or player.dead:
             return
-        col, base = player.rect.centerx // TILE, player.rect.top // TILE
+        col, base = player.rect.centerx // TILE, player.standing_rect.top // TILE
+        if self.level.is_solid(col, base):
+            base = player.rect.top // TILE
         if any(ladder.covers(col, base) for ladder in self.ladders):
             return  # already a ladder here
         ladder = Ladder.build(self.level, col, base)
@@ -286,7 +289,7 @@ class Game:
         if player.dead:
             return
         for enemy in self.enemies:
-            if not enemy.alive or not player.hurtbox.colliderect(enemy.rect):
+            if not enemy.alive or not player.rect.colliderect(enemy.rect):
                 continue
             falling_onto = player.vel.y > 0 and player.prev_bottom <= enemy.rect.top + STOMP_TOLERANCE
             if enemy.STOMPABLE and falling_onto:
@@ -306,7 +309,7 @@ class Game:
 
         player = self.player
         for spike in self.spikes:
-            if not player.dead and spike.hurts(player.hurtbox, player.prev_rect):
+            if not player.dead and spike.hurts(player.rect, player.prev_rect):
                 away = self.push_direction(spike, player.rect, -player.facing)
                 if player.hurt(SPIKE_DAMAGE, player.rect.centerx - away, spike.knockback):
                     self.camera.add_shake(5)
@@ -430,7 +433,7 @@ class Game:
                 hit.vel.x += arrow.dir * ARROW_KNOCKBACK
                 arrow.alive = False
                 continue
-            if not player.dead and arrow.rect.colliderect(player.hurtbox):
+            if not player.dead and arrow.rect.colliderect(player.rect):
                 # Knocked back the way the arrow was flying. Absorbed even while invulnerable.
                 if player.hurt(ARROW_DAMAGE, player.rect.centerx - arrow.dir):
                     self.camera.add_shake(5)
@@ -455,7 +458,7 @@ class Game:
     def arrow_touches_something(self, arrow) -> bool:
         """True if the arrow is touching anything that stops arrows (see update_arrows)."""
         return (any(e.alive and e.HIT_BY_ARROWS and arrow.rect.colliderect(e.rect) for e in self.enemies)
-                or (not self.player.dead and arrow.rect.colliderect(self.player.hurtbox))
+                or (not self.player.dead and arrow.rect.colliderect(self.player.rect))
                 or self.loose_tnt_hit(arrow) is not None
                 or self.tile_hit(arrow) != EMPTY)
 
@@ -517,7 +520,7 @@ class Game:
         self.play_sound("explosion", center)
         self.camera.add_shake(6 + 2 * r)
 
-        if self.player.hurtbox.colliderect(blast):
+        if self.player.rect.colliderect(blast):
             self.player.hurt(damage, center.x)
         for enemy in self.enemies:
             if enemy.alive and enemy.rect.colliderect(blast):
@@ -630,7 +633,7 @@ class Game:
         for i, text in enumerate(lines):
             self._text(text, (10, 42 + i * 20))
         controls = [
-            "A/D move   SPACE jump   SHIFT crouch   J/click: strike (hold W/S: up/down)   G grid   R new level",
+            "A/D move   SPACE jump   SHIFT crouch/crawl   J/click: strike (hold W/S: up/down)   G grid   R new level",
             "Right-click: place ladder   hold W/S at a ladder: climb   SPACE: jump off   W/UP at door: exit",
             f"1-{min(9, len(test_levels.LEVELS))}: test levels (R restarts one)   0: back to random levels   M mute",
         ]

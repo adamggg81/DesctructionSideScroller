@@ -38,6 +38,7 @@ JUMP_CUT = 0.45          # upward speed multiplier when jump is released early
 MAX_FALL_SPEED = 900.0   # < TILE / MAX_DT, so falling can never skip a tile
 
 RUN_SPEED = 220.0
+CROUCH_SPEED = 70.0     # moving while crouched.
 GROUND_ACCEL = 2200.0
 AIR_ACCEL = 1400.0
 FRICTION = 2600.0
@@ -55,8 +56,8 @@ HURT_KNOCKBACK = (280.0, launch_speed(1.5))  # sideways speed, upward speed that
 STOMP_BOUNCE = launch_speed(2.8)  # upward speed after landing on an enemy's head: 2.8 tiles, higher
                                   # than a jump (~2.2), so stomping can reach otherwise-unreachable ledges
 STOMP_TOLERANCE = 12         # px: feet may be this far below the head and still count
-PLAYER_CROUCH_HEIGHT = 48    # px: hitbox height while crouching (standing is 64). Must stay below
-                             # ARROW_HEIGHT to duck arrows. The sprite sinks 16px (cat_sprite.CROUCH_DROP).
+PLAYER_CROUCH_HEIGHT = 32    # px: body height while crouching (standing is 64). At most TILE, to fit 1-tile
+                             # tunnels; that's also well below ARROW_HEIGHT, so it ducks arrows
 
 # ---------------------------------------------------------------------- enemies
 ZOMBIE_SPEED = 85.0          # player runs at RUN_SPEED (220)

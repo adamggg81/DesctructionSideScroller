@@ -12,7 +12,7 @@ MARGIN = 8        # left/right overhang
 TOP_MARGIN = 14   # room above the hitbox for the ears; none below, feet sit on the hitbox bottom
 CANVAS_SIZE = (32 + MARGIN * 2, 64 + TOP_MARGIN)
 _Y = TOP_MARGIN - 8  # the drawing coordinates below assume an 8px top margin
-CROUCH_DROP = 16     # px the body sinks when crouching (the hitbox stays 1x2 tiles)
+CRAWL_SHOULDER = 14  # px above the floor of the sword arm's shoulder while crouching
 
 ORANGE = (236, 142, 52)
 ORANGE_DARK = (196, 102, 34)
@@ -58,6 +58,88 @@ def _swim_pose(stroke: float, time: float):
     return tuple(_mix(p, t, (stroke - 0.55) / 0.45) for p, t in zip(pose, tread))
 
 
+def _draw_head(s: pygame.Surface, ox: int, bob: float, time: float, low: bool = False):
+    """The head and helmet, moved down by `bob`. `low` squashes the helmet and pins the ears back."""
+    head = pygame.Rect(ox + 3, 15 + bob, 27, 22)
+    pygame.draw.ellipse(s, ORANGE, head)
+    pygame.draw.polygon(s, ORANGE, [(ox + 4, 30 + bob), (ox + 1, 35 + bob), (ox + 9, 34 + bob)])  # cheek fluff
+    for i in range(3):
+        pygame.draw.line(s, STRIPE, (ox + 6 + i * 3, 22 + bob), (ox + 7 + i * 3, 27 + bob), 2)
+    pygame.draw.ellipse(s, OUTLINE, head, 1)
+
+    # face (looking right)
+    pygame.draw.ellipse(s, CREAM, (ox + 21, 27 + bob, 11, 8))  # muzzle
+    blink = (time % 3.7) < 0.12
+    if blink:
+        pygame.draw.line(s, EYE, (ox + 19, 25 + bob), (ox + 24, 25 + bob), 2)
+    else:
+        pygame.draw.ellipse(s, EYE, (ox + 20, 21 + bob, 5, 7))
+        s.set_at((ox + 21, 22 + bob), (255, 255, 255))
+    pygame.draw.polygon(s, PINK, [(ox + 29, 28 + bob), (ox + 33, 28 + bob), (ox + 31, 31 + bob)])  # nose
+    pygame.draw.line(s, OUTLINE, (ox + 31, 31 + bob), (ox + 29, 33 + bob), 1)
+    pygame.draw.line(s, (90, 70, 60), (ox + 30, 30 + bob), (ox + 39, 28 + bob), 1)  # whiskers
+    pygame.draw.line(s, (90, 70, 60), (ox + 30, 32 + bob), (ox + 39, 33 + bob), 1)
+
+    # ---- explorer's pith helmet, ears poking out of the top
+    if low:  # helmet pushed down and ears pinned back, to fit under a 1-tile ceiling
+        pygame.draw.ellipse(s, HAT, (ox + 5, 8 + bob, 24, 13))
+        pygame.draw.ellipse(s, (226, 204, 150), (ox + 10, 9 + bob, 9, 4))
+        pygame.draw.polygon(s, ORANGE_DARK, [(ox + 7, 13 + bob), (ox - 1, 9 + bob), (ox + 11, 9 + bob)])
+        pygame.draw.polygon(s, ORANGE, [(ox + 19, 12 + bob), (ox + 12, 8 + bob), (ox + 25, 10 + bob)])
+        pygame.draw.polygon(s, PINK, [(ox + 19, 11 + bob), (ox + 15, 9 + bob), (ox + 23, 10 + bob)])
+    else:
+        pygame.draw.ellipse(s, HAT, (ox + 5, 3 + bob, 24, 18))                    # dome
+        pygame.draw.ellipse(s, (226, 204, 150), (ox + 10, 5 + bob, 9, 6))         # highlight
+    pygame.draw.rect(s, HAT_BAND, (ox + 5, 13 + bob, 24, 3))                  # band
+    pygame.draw.ellipse(s, HAT_SHADE, (ox - 3, 14 + bob, 40, 7))              # brim
+    pygame.draw.ellipse(s, OUTLINE, (ox - 3, 14 + bob, 40, 7), 1)
+    if not low:
+        pygame.draw.polygon(s, ORANGE_DARK, [(ox + 7, 9 + bob), (ox + 8, -1 + bob), (ox + 14, 6 + bob)])
+        pygame.draw.polygon(s, ORANGE, [(ox + 20, 6 + bob), (ox + 25, -3 + bob), (ox + 28, 9 + bob)])
+        pygame.draw.polygon(s, PINK, [(ox + 22, 6 + bob), (ox + 25, 0 + bob), (ox + 26, 7 + bob)])
+
+
+def _draw_crawl(s: pygame.Surface, walk_phase: float, walking: bool, time: float, sword_angle: float | None):
+    """Crouched on all fours, all within PLAYER_CROUCH_HEIGHT (32px) of the floor."""
+    ox, floor = MARGIN, CANVAS_SIZE[1]
+    swing = math.sin(walk_phase) if walking else 0.0
+    dip = round(abs(swing)) if walking else 0  # the body only sinks from its rest height, never rises
+
+    # Tail, low behind the rump
+    sway = math.sin(time * 3.0) * 2
+    pts = [_bezier((ox, floor - 13 + dip), (ox - 7, floor - 10), (ox - 5, floor - 23 + sway), i / 9) for i in range(10)]
+    for i, p in enumerate(pts):
+        pygame.draw.circle(s, ORANGE_DARK if i < 8 else STRIPE, p, 3)
+
+    def leg(hip, foot_x, lift, color):
+        foot = (foot_x, floor - 2 - max(0.0, lift) * 3)
+        pygame.draw.line(s, color, hip, foot, 6)
+        pygame.draw.ellipse(s, color, (foot[0] - 4, foot[1] - 2, 10, 4))
+        pygame.draw.ellipse(s, CREAM, (foot[0], foot[1] - 1, 5, 3))
+
+    # Opposite legs move together: far pair, body, then near pair
+    leg((ox + 5, floor - 9), ox + 6 - swing * 5, swing, ORANGE_DARK)
+    leg((ox + 20, floor - 9), ox + 22 + swing * 5, -swing, ORANGE_DARK)
+    body = pygame.Rect(ox - 4, floor - 22 + dip, 29, 17)
+    pygame.draw.ellipse(s, ORANGE, body)
+    for x in (0, 4, 8):
+        pygame.draw.line(s, STRIPE, (ox + x, floor - 20 + dip), (ox + x - 1, floor - 14 + dip), 2)
+    pygame.draw.ellipse(s, OUTLINE, body, 1)
+    leg((ox + 2, floor - 9), ox + 1 + swing * 5, -swing, ORANGE)
+
+    shoulder = (ox + 18, floor - CRAWL_SHOULDER)
+    if sword_angle is None:
+        leg((ox + 17, floor - 9), ox + 17 - swing * 5, swing, ORANGE)
+    _draw_head(s, ox, floor - 39 + dip, time, low=True)
+    if sword_angle is not None:  # over the head, so the paw is seen holding the sword
+        reach = pygame.Vector2(10, 0).rotate(-sword_angle)
+        hand = (shoulder[0] + reach.x, shoulder[1] + reach.y)
+        pygame.draw.line(s, OUTLINE, shoulder, hand, 7)
+        pygame.draw.circle(s, OUTLINE, hand, 4)
+        pygame.draw.line(s, ORANGE, shoulder, hand, 5)
+        pygame.draw.circle(s, CREAM, hand, 3)
+
+
 def draw_cat(walk_phase: float, walking: bool, airborne: bool, rising: bool,
              time: float, sword_angle: float | None = None, crouching: bool = False,
              swim: float | None = None) -> pygame.Surface:
@@ -67,6 +149,9 @@ def draw_cat(walk_phase: float, walking: bool, airborne: bool, rising: bool,
     `swim` is None out of the water, else how far through a swim stroke it is (see _swim_pose).
     """
     s = pygame.Surface(CANVAS_SIZE, pygame.SRCALPHA)
+    if crouching:
+        _draw_crawl(s, walk_phase, walking, time, sword_angle)
+        return s
     ox = MARGIN  # hitbox left edge on the canvas
     swing = math.sin(walk_phase) if walking else 0.0
     if walking:
@@ -74,8 +159,6 @@ def draw_cat(walk_phase: float, walking: bool, airborne: bool, rising: bool,
     else:
         bob = -round((math.sin(time * 2.2) + 1) * 0.5)   # idle breathing
     bob += _Y
-    if crouching:
-        bob += CROUCH_DROP
     floor = CANVAS_SIZE[1]
     if swim is not None:
         swim_angle, swim_back, swim_front = _swim_pose(swim, time)
@@ -93,10 +176,7 @@ def draw_cat(walk_phase: float, walking: bool, airborne: bool, rising: bool,
 
     # ---- legs: back leg first (darker), front leg after the body
     hip_y = 54 + bob
-    if crouching:  # knees bent out to the sides, feet planted
-        back_foot = (ox + 6, floor - 2)
-        front_foot = (ox + 25, floor - 2)
-    elif swim is not None:
+    if swim is not None:
         back_foot = (ox + swim_back[0], floor + swim_back[1])
         front_foot = (ox + swim_front[0], floor + swim_front[1])
     elif airborne:
@@ -145,8 +225,6 @@ def draw_cat(walk_phase: float, walking: bool, airborne: bool, rising: bool,
         hand = (front_shoulder[0] + reach.x, front_shoulder[1] + reach.y)
     elif airborne:
         hand = (ox + 26, 34 + bob)
-    elif crouching:
-        hand = (ox + 24, 50 + bob)
     else:
         hand = (ox + 18 - swing * 5, 52 + bob)
     pygame.draw.line(s, OUTLINE, front_shoulder, hand, 7)
@@ -154,39 +232,5 @@ def draw_cat(walk_phase: float, walking: bool, airborne: bool, rising: bool,
     pygame.draw.line(s, ORANGE, front_shoulder, hand, 5)
     pygame.draw.circle(s, CREAM, hand, 3)
 
-    # ---- head
-    head = pygame.Rect(ox + 3, 15 + bob, 27, 22)
-    pygame.draw.ellipse(s, ORANGE, head)
-    pygame.draw.polygon(s, ORANGE, [(ox + 4, 30 + bob), (ox + 1, 35 + bob), (ox + 9, 34 + bob)])  # cheek fluff
-    for i in range(3):
-        pygame.draw.line(s, STRIPE, (ox + 6 + i * 3, 22 + bob), (ox + 7 + i * 3, 27 + bob), 2)
-    pygame.draw.ellipse(s, OUTLINE, head, 1)
-
-    # face (looking right)
-    pygame.draw.ellipse(s, CREAM, (ox + 21, 27 + bob, 11, 8))  # muzzle
-    blink = (time % 3.7) < 0.12
-    if blink:
-        pygame.draw.line(s, EYE, (ox + 19, 25 + bob), (ox + 24, 25 + bob), 2)
-    else:
-        pygame.draw.ellipse(s, EYE, (ox + 20, 21 + bob, 5, 7))
-        s.set_at((ox + 21, 22 + bob), (255, 255, 255))
-    pygame.draw.polygon(s, PINK, [(ox + 29, 28 + bob), (ox + 33, 28 + bob), (ox + 31, 31 + bob)])  # nose
-    pygame.draw.line(s, OUTLINE, (ox + 31, 31 + bob), (ox + 29, 33 + bob), 1)
-    pygame.draw.line(s, (90, 70, 60), (ox + 30, 30 + bob), (ox + 39, 28 + bob), 1)  # whiskers
-    pygame.draw.line(s, (90, 70, 60), (ox + 30, 32 + bob), (ox + 39, 33 + bob), 1)
-
-    # ---- explorer's pith helmet, ears poking out of the top
-    pygame.draw.ellipse(s, HAT, (ox + 5, 3 + bob, 24, 18))                    # dome
-    pygame.draw.ellipse(s, (226, 204, 150), (ox + 10, 5 + bob, 9, 6))         # highlight
-    pygame.draw.rect(s, HAT_BAND, (ox + 5, 13 + bob, 24, 3))                  # band
-    pygame.draw.ellipse(s, HAT_SHADE, (ox - 3, 14 + bob, 40, 7))              # brim
-    pygame.draw.ellipse(s, OUTLINE, (ox - 3, 14 + bob, 40, 7), 1)
-    if crouching:  # ears pinned back flat, so nothing pokes up into an arrow's path
-        pygame.draw.polygon(s, ORANGE_DARK, [(ox + 6, 10 + bob), (ox + 0, 6 + bob), (ox + 12, 8 + bob)])
-        pygame.draw.polygon(s, ORANGE, [(ox + 19, 9 + bob), (ox + 15, 5 + bob), (ox + 27, 8 + bob)])
-        pygame.draw.polygon(s, PINK, [(ox + 20, 8 + bob), (ox + 18, 6 + bob), (ox + 24, 8 + bob)])
-    else:
-        pygame.draw.polygon(s, ORANGE_DARK, [(ox + 7, 9 + bob), (ox + 8, -1 + bob), (ox + 14, 6 + bob)])
-        pygame.draw.polygon(s, ORANGE, [(ox + 20, 6 + bob), (ox + 25, -3 + bob), (ox + 28, 9 + bob)])
-        pygame.draw.polygon(s, PINK, [(ox + 22, 6 + bob), (ox + 25, 0 + bob), (ox + 26, 7 + bob)])
+    _draw_head(s, ox, bob, time)
     return s

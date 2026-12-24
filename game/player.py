@@ -4,9 +4,9 @@ import math
 
 import pygame
 
-from .cat_sprite import CROUCH_DROP, MARGIN, TOP_MARGIN, draw_cat
+from .cat_sprite import CRAWL_SHOULDER, MARGIN, draw_cat
 from .settings import (
-    AIR_ACCEL, ALIGN_ASSIST, CLIMB_SPEED, COYOTE_TIME, LADDER_REGRAB_DELAY, FRICTION, GROUND_ACCEL,
+    AIR_ACCEL, ALIGN_ASSIST, CLIMB_SPEED, COYOTE_TIME, CROUCH_SPEED, LADDER_REGRAB_DELAY, FRICTION, GROUND_ACCEL,
     HURT_KNOCKBACK, HURT_STUN_TIME, INVULNERABLE_TIME, JUMP_BUFFER, JUMP_CUT,
     JUMP_SPEED, PLAYER_CROUCH_HEIGHT, PLAYER_H_TILES, PLAYER_MAX_HEALTH,
     PLAYER_W_TILES, RUN_SPEED, STOMP_BOUNCE, STRIKE_REACH, STRIKE_SHOW_TIME, STRIKE_VERTICAL_REACH,
@@ -54,6 +54,7 @@ class Player:
     def respawn(self, spawn: pygame.Vector2):
         self.pos = pygame.Vector2(spawn)
         self.vel = pygame.Vector2()
+        self.rect.size = (self.WIDTH, self.HEIGHT)
         self.rect.topleft = (round(self.pos.x), round(self.pos.y))
         self.on_ground = False
         self.facing = 1
@@ -64,7 +65,8 @@ class Player:
         self.move = 0
         self.strike_dir = "right"
         self.strike_timer = 0.0
-        self.crouching = False
+        self.crouching = False   # change it with _set_crouching, which resizes the body too
+        self.cramped = False     # crouching with no room to stand up
         self.pushing = False  # walking behind a sliding TNT block; the game sets it before update()
         self.climbing = None  # the Ladder being climbed, if any
         self.regrab_delay = 0.0
@@ -85,15 +87,30 @@ class Player:
         return self.health <= 0
 
     @property
-    def hurtbox(self) -> pygame.Rect:
-        """The area that takes damage. Crouching lowers its top so arrows fly over;
-        terrain collision always uses the full 1x2-tile self.rect."""
-        if not self.crouching:
-            return self.rect
-        box = self.rect.copy()
-        box.height = PLAYER_CROUCH_HEIGHT
-        box.bottom = self.rect.bottom
-        return box
+    def standing_rect(self) -> pygame.Rect:
+        """The full-height body, feet where they are now. The same as `rect` unless crouching."""
+        return pygame.Rect(self.rect.x, self.rect.bottom - self.HEIGHT, self.WIDTH, self.HEIGHT)
+
+    @property
+    def reach_rect(self) -> pygame.Rect:
+        """The body that strikes are measured from: crouching doesn't shorten their reach unless
+        there's a low ceiling overhead."""
+        return self.rect if self.cramped else self.standing_rect
+
+    def _has_room(self, level, blockers, body: pygame.Rect) -> bool:
+        """Whether the standing body `body` fits: no terrain in it, nor any of `blockers` (falling
+        TNT, which isn't in the grid) except those the player already overlaps."""
+        return not level.solid_rects(body) and not any(
+            body.colliderect(b) and not self.rect.colliderect(b) for b in blockers)
+
+    def _set_crouching(self, crouching: bool):
+        """Crouch or stand up, keeping the feet in place. Check _has_room before standing up."""
+        self.crouching = crouching
+        height = PLAYER_CROUCH_HEIGHT if crouching else self.HEIGHT
+        shift = self.rect.height - height
+        self.rect.y += shift
+        self.pos.y += shift
+        self.rect.height = height
 
     def hurt(self, amount: int, from_x: float, knockback: tuple[float, float] | None = None) -> bool:
         """Take damage unless still flashing from the last hit. Returns True if it landed.
@@ -127,8 +144,9 @@ class Player:
         if not self.stroking and self.vel.y < 0 and not self.climbing:
             self.vel.y *= JUMP_CUT
 
-    def try_grab(self, ladders, level, direction: int) -> bool:
+    def try_grab(self, ladders, level, direction: int, blockers=()) -> bool:
         """Grab a ladder in the player's column (direction -1 = up, 1 = down). True if grabbed.
+        Climbing is done upright, so there must be room to stand.
 
         Climbing down only grabs in mid-air: on the ground there's nowhere lower to go.
         """
@@ -139,15 +157,15 @@ class Player:
         for ladder in ladders:
             if ladder.col != col or not self.rect.colliderect(ladder.rect):
                 continue
-            snapped = self.rect.copy()
+            snapped = self.standing_rect
             snapped.x = col * TILE
-            if level.solid_rects(snapped):
+            if not self._has_room(level, blockers, snapped):
                 return False
-            self.rect = snapped
+            self._set_crouching(False)
+            self.rect.x = snapped.x
             self.pos.x = snapped.x
             self.vel.update(0, 0)
             self.climbing = ladder
-            self.crouching = False
             self.jump_buffer = self.coyote = 0.0
             return True
         return False
@@ -156,7 +174,7 @@ class Player:
     def update(self, dt: float, move: int, level, crouch: bool = False, climb: int = 0, ladders=(), blockers=()):
         """`climb` is the held climb direction: -1 up, 1 down, 0 neither. Holding it while
         in a ladder's column grabs the ladder. `blockers` are extra rects that stop sideways
-        movement (falling TNT), except any the player already overlaps."""
+        movement and standing up (falling TNT), except any the player already overlaps."""
         self.prev_bottom = self.rect.bottom
         self.prev_rect = self.rect.copy()
         self.invulnerable = max(0.0, self.invulnerable - dt)
@@ -168,16 +186,17 @@ class Player:
             self.jump_buffer = 0.0
             self.climbing = None
         if climb and not self.climbing:
-            self.try_grab(ladders, level, climb)
+            self.try_grab(ladders, level, climb, blockers)
         if self.climbing and self._climb(dt, move, climb, level):
+            self.cramped = False
             self._advance_timers(dt)
             return
-        # Crouching only works on the ground. You can turn around but not walk.
-        self.crouching = crouch and self.on_ground
-        if self.crouching:
-            if move:
-                self.facing = move
-            move = 0
+        # Crouching only starts on the ground. It lasts, whatever would end it, while there's no
+        # room to stand up: under a low ceiling, or just after dropping out from under one.
+        can_stand = not self.crouching or self._has_room(level, blockers, self.standing_rect)
+        crouch = (crouch and self.on_ground) or not can_stand
+        if crouch != self.crouching:
+            self._set_crouching(crouch)
         self.move = move
         if self.stun > 0:
             pass  # let the knockback carry us
@@ -186,7 +205,8 @@ class Player:
             accel = GROUND_ACCEL if self.on_ground else AIR_ACCEL
             if self.pushing:  # bumping the block zeroed vel; start from its speed to stay against it
                 self.vel.x = move * TNT_PUSH_SPEED
-            self.vel.x = approach(self.vel.x, move * RUN_SPEED, accel * dt)
+            speed = CROUCH_SPEED if self.crouching else RUN_SPEED
+            self.vel.x = approach(self.vel.x, move * speed, accel * dt)
         elif self.on_ground:
             self.vel.x = approach(self.vel.x, 0, FRICTION * dt)
         elif self.swimming:
@@ -194,13 +214,14 @@ class Player:
 
         self.coyote = COYOTE_TIME if self.on_ground else max(0.0, self.coyote - dt)
         self.jump_buffer = max(0.0, self.jump_buffer - dt)
-        if self.jump_buffer > 0 and self.coyote > 0:
+        if self.jump_buffer > 0 and self.coyote > 0 and can_stand:
+            if self.crouching:
+                self._set_crouching(False)
             self.vel.y = -JUMP_SPEED
             self.jump_buffer = self.coyote = 0.0
             self.jumped = True
-            self.crouching = False
             self.stroking = False
-        elif self.jump_buffer > 0 and self.wading.depth >= SWIM_MIN_DEPTH:
+        elif self.jump_buffer > 0 and not self.crouching and self.wading.depth >= SWIM_MIN_DEPTH:
             self._swim()
 
         self.vel.y = self.wading.fall(self.vel.y, dt)
@@ -211,6 +232,7 @@ class Player:
         self._move_x((self.vel.x + self.wading.push) * dt, level, blockers)
         self._move_y(self.vel.y * dt, level)
         self.on_ground = bool(level.solid_rects(self.rect.move(0, 1)))
+        self.cramped = self.crouching and not self._has_room(level, blockers, self.standing_rect)
         self._advance_timers(dt)
 
     def _swim(self):
@@ -239,7 +261,6 @@ class Player:
             return False
 
         self.move = 0
-        self.crouching = False
         self.vel.update(0, climb * CLIMB_SPEED)
         self._move_y(self.vel.y * dt, level, nudge=False)
         if self.rect.bottom < ladder.rect.top:  # feet can climb as high as the ladder's top
@@ -265,12 +286,13 @@ class Player:
 
     @property
     def swimming(self) -> bool:
-        """Off the ground in water deep enough to swim in."""
-        return not self.on_ground and not self.climbing and self.wading.depth >= SWIM_MIN_DEPTH
+        """Off the ground in water deep enough to swim in. Not while crouched, which can briefly
+        happen dropping out from under a low ceiling."""
+        return not self.on_ground and not self.climbing and not self.crouching and self.wading.depth >= SWIM_MIN_DEPTH
 
     @property
     def walking(self) -> bool:
-        """Legs animate when running on the ground or moving on a ladder."""
+        """Legs animate when running or crawling on the ground or moving on a ladder."""
         if self.climbing:
             return self.vel.y != 0
         return self.on_ground and (self.pushing or abs(self.vel.x) > 20)
@@ -335,7 +357,7 @@ class Player:
         STRIKE_REACH tiles deep, split into one strip per tile row. Up or down: the player's
         width, STRIKE_VERTICAL_REACH tiles deep, split into one strip per tile column. Each
         strip stops at its first solid tile, so the sword can't reach through walls."""
-        r = self.rect
+        r = self.reach_rect
         if direction in ("up", "down"):
             reach = round(STRIKE_VERTICAL_REACH * TILE)
             strips = []
@@ -343,11 +365,12 @@ class Player:
                 left = max(r.left, col * TILE)
                 right = min(r.right, (col + 1) * TILE)
                 if direction == "up":
-                    strip = pygame.Rect(left, r.top - reach, right - left, reach)
+                    bottom = self.rect.top  # when crouching, the gap where the head was counts too
+                    strip = pygame.Rect(left, r.top - reach, right - left, bottom - r.top + reach)
                     walls = level.solid_rects(strip)
                     if walls:
                         strip.top = max(w.bottom for w in walls)
-                        strip.height = r.top - strip.top
+                        strip.height = bottom - strip.top
                 else:
                     strip = pygame.Rect(left, r.bottom, right - left, reach)
                     walls = level.solid_rects(strip)
@@ -383,7 +406,7 @@ class Player:
         even though the row above is open, but not one standing on top of the wall."""
         if direction not in ("left", "right"):
             return False
-        r = self.rect
+        r = self.reach_rect
         top, bottom = max(r.top, target.top), min(r.bottom, target.bottom)
         left, right = (r.right, target.left) if direction == "right" else (target.right, r.left)
         if right <= left or bottom <= top:
@@ -395,9 +418,9 @@ class Player:
 
         Sideways strikes reach every tile beside the body but always hit the upper one
         first, so one swing breaks exactly one tile and you know which. Crouching flips
-        the order to hit the lower tile first.
+        the order to hit the lower tile first, the only one under a low ceiling.
         """
-        r = self.rect
+        r = self.reach_rect
         if direction == "up":
             return [(r.centerx // TILE, r.top // TILE - 1)]
         if direction == "down":
@@ -427,13 +450,13 @@ class Player:
         if direction in ("left", "right"):
             return (self.WIDTH - SHOULDER[0]) + STRIKE_VISUAL_REACH * TILE
         pivot_y = self.sword_pivot().y
-        to_edge = pivot_y - self.rect.top if direction == "up" else self.rect.bottom - pivot_y
+        to_edge = pivot_y - self.reach_rect.top if direction == "up" else self.rect.bottom - pivot_y
         return to_edge + STRIKE_VERTICAL_VISUAL_REACH * TILE
 
     def sword_pivot(self) -> pygame.Vector2:
         x = SHOULDER[0] if self.facing > 0 else self.WIDTH - SHOULDER[0]
-        y = SHOULDER[1] + (CROUCH_DROP if self.crouching else 0)
-        return pygame.Vector2(self.rect.x + x, self.rect.y + y)
+        y = self.rect.bottom - CRAWL_SHOULDER if self.crouching else self.rect.y + SHOULDER[1]
+        return pygame.Vector2(self.rect.x + x, y)
 
     # ---------------------------------------------------------------- drawing
     def draw(self, surface: pygame.Surface, offset: pygame.Vector2):
@@ -455,7 +478,7 @@ class Player:
                           self.stroke_time / SWIM_STROKE_TIME if self.swimming else None)
         if self.facing < 0:
             sprite = pygame.transform.flip(sprite, True, False)
-        spot = sprite.get_rect(topleft=(r.x - MARGIN, r.y - TOP_MARGIN))
+        spot = sprite.get_rect(bottomleft=(r.x - MARGIN, r.bottom))
         if self.lean and sword_angle is None:  # upright while striking, so the paw stays on the sword
             sprite = pygame.transform.rotate(sprite, -self.lean * self.facing)
             spot = sprite.get_rect(center=spot.center)

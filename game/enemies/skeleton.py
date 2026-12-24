@@ -122,7 +122,8 @@ class Skeleton(Enemy):
         SKELETON_AIM_BUFFER tiles above and below, so it also takes shots that miss.
         It aims at the full standing body, so it still shoots at a crouching player."""
         buffer = SKELETON_AIM_BUFFER * TILE
-        return player.rect.top - buffer <= self.arrow_y < player.rect.bottom + buffer
+        body = player.standing_rect
+        return body.top - buffer <= self.arrow_y < body.bottom + buffer
 
     def barrier_ahead(self, level, direction: int) -> str | None:
         """What stops a step in `direction`: "wall" (terrain), "enemy", "ledge" (no floor ahead),
