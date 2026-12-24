@@ -8,17 +8,21 @@ That only works while it has something to hold on to. It clings to the shafts an
 itself, but over a hole made by anything else, or with the rock around it gone, it comes loose: it
 falls with normal physics until it lands, then goes back to moving by cells.
 
-For now it only wanders, keeping to rock and its own tunnels rather than breaking into caves.
+Far from the player it sleeps. Nearer, it wanders, keeping to rock and its own tunnels rather than breaking
+into caves. Close by, it chases them, by whichever way is quickest: digging, or along open tunnels and
+cave floors. It can't climb in the open, so to reach a ledge it goes up through the rock.
 """
 
 import functools
+import heapq
 import math
 import random
 
 import pygame
 
 from ..settings import (
-    MOLE_DIG_TIME_DIRT, MOLE_DIG_TIME_STONE, MOLE_HITBOX, MOLE_SPEED, MOLE_TURN_CHANCE, TILE,
+    MOLE_ACTIVE_RANGE, MOLE_CHASE_RANGE, MOLE_DIG_TIME_DIRT, MOLE_DIG_TIME_STONE, MOLE_EMERGE_TIME,
+    MOLE_GIVE_UP_RANGE, MOLE_HITBOX, MOLE_REST_TIME, MOLE_SPEED, MOLE_TURN_CHANCE, TILE,
 )
 from ..tiles import DIRT, EMPTY, STONE
 from .base import Enemy
@@ -28,17 +32,18 @@ FUR_LIGHT = (124, 102, 94)
 SKIN = (232, 160, 150)
 CLAW = (240, 226, 206)
 EYE = (20, 14, 16)
+EYE_CHASING = (255, 60, 50)
 
 DIG_TIMES = {DIRT: MOLE_DIG_TIME_DIRT, STONE: MOLE_DIG_TIME_STONE}  # tiles it can dig at all
 DIRECTIONS = ((1, 0), (-1, 0), (0, 1), (0, -1))
 GRIP = 4  # solid cells among the 8 around it needed to hold on: true even where its tunnels cross
+REPLAN_TIME = 0.25  # s between looks for a route while it's waiting for the player to come within reach
 HOLLOW = 3  # tiles: how far around it claim_hollow() reaches
 
 
 class Mole(Enemy):
     MAX_HEALTH = 1
     CONTACT_DAMAGE = 1
-    STOMPABLE = True
     COLOR = FUR
 
     def __init__(self, cell: tuple[int, int]):
@@ -56,6 +61,12 @@ class Mole(Enemy):
         self.tunnel = {cell}      # cells it has been in: open, but not part of a cave
         self.crowded = False      # True if another enemy, such as one on its head, keeps it off center in its cell
         self.bumped = False       # True once another enemy has just turned it back
+        self.asleep = False
+        self.chasing = False
+        self.avoid = None         # the cell another enemy just kept it out of: its next route goes around
+        self.wait = 0.0           # s until it looks for a route again, when it's as close as it can get
+        self.rest = 0.0           # > 0 while it's stopped after touching the player
+        self.emerging = 0.0       # > 0 just after digging out the floor under the player
         self.loose = False        # True while falling, with nothing to hold on to
         self.anim = random.uniform(0, 10)
 
@@ -68,9 +79,23 @@ class Mole(Enemy):
     def body_cell(self) -> tuple[int, int]:
         return self.rect.centerx // TILE, self.rect.centery // TILE
 
+    @property
+    def STOMPABLE(self) -> bool:
+        return self.emerging <= 0
+
+    def touched_player(self):
+        self.rest = MOLE_REST_TIME
+
     # ------------------------------------------------------------------ AI
     def think(self, dt, level, player, view):
-        self.anim += dt
+        self.rest = max(0.0, self.rest - dt)
+        self.wait = max(0.0, self.wait - dt)
+        self.emerging = max(0.0, self.emerging - dt)
+        distance = self.center.distance_to(player.rect.center) / TILE
+        self.chasing = not player.dead and distance <= (MOLE_GIVE_UP_RANGE if self.chasing else MOLE_CHASE_RANGE)
+        self.asleep = not self.chasing and distance > MOLE_ACTIVE_RANGE
+        if not self.asleep:
+            self.anim += dt
         if not self.loose and self.should_fall(level):
             self.loose = True
             self.digging = None
@@ -83,8 +108,16 @@ class Mole(Enemy):
         if self.target != self.cell or (self.pos != self._centered_in(self.cell) and not self.crowded):
             return  # still sliding: see move()
 
+        if self.asleep:  # it still falls, above, if the rock around it goes
+            self.digging = None
+            return
+        if self.rest > 0:
+            return
         if self.digging is None:
-            self.choose_heading(level)
+            if not self.chasing:
+                self.choose_heading(level)
+            elif self.wait > 0 or not self.head_for(level, player):
+                return
         ahead = self.cell[0] + self.heading[0], self.cell[1] + self.heading[1]
         tile = level.get(*ahead)
         if tile in DIG_TIMES:
@@ -93,31 +126,109 @@ class Mole(Enemy):
             self.dig_time += dt
             if self.dig_time >= DIG_TIMES[tile]:
                 self.digs.append(ahead)  # the game breaks it; next frame it's open, so move in
+                feet = player.rect.move(0, 1)
+                if feet.bottom - 1 == ahead[1] * TILE and feet.colliderect(level.cell_rect(*ahead)):
+                    self.emerging = MOLE_EMERGE_TIME
         else:
             self.digging = None
             if tile == EMPTY:
                 self.target = ahead
+
+    def head_for(self, level, player) -> bool:
+        """Face the next cell on the way to the player. False if it's already as close as it can get."""
+        path = self.find_path(level, player)
+        self.avoid, self.bumped = None, False
+        if not path:
+            self.wait = REPLAN_TIME
+            return False
+        self.heading = path[0][0] - self.cell[0], path[0][1] - self.cell[1]
+        if self.heading[0]:
+            self.facing = self.heading[0]
+        return True
+
+    def find_path(self, level, player) -> list[tuple[int, int]]:
+        """The quickest cells to dig or walk through to reach the player, or if there's no way
+        (they're in mid-air, or behind metal), to the reachable cell nearest them."""
+        body = player.rect
+        goals = {(body.centerx // TILE, row) for row in range(body.top // TILE, (body.bottom - 1) // TILE + 1)}
+        # Digging out the floor they're standing on will do as well
+        goals |= {(col, body.bottom // TILE) for col in range(body.left // TILE, (body.right - 1) // TILE + 1)
+                  if level.get(col, body.bottom // TILE) in DIG_TIMES}
+
+        def away(cell):
+            return min(math.dist(cell, goal) for goal in goals)
+
+        start = self.cell
+        came_from, times = {start: None}, {start: 0.0}
+        nearest, queue, done = (away(start), 0.0, start), [(0.0, start)], set()
+        while queue:
+            time, cell = heapq.heappop(queue)
+            if cell in done:
+                continue
+            done.add(cell)
+            if cell in goals:
+                nearest = 0.0, time, cell
+                break
+            dug, before = [cell], came_from[cell]  # the end of its route so far, which will be open by then
+            while before and len(dug) < 5:
+                dug.append(before)
+                before = came_from[before]
+            falling = self.would_fall(level, cell, dug)
+            if not falling:  # it can't stop where it would fall
+                nearest = min(nearest, (away(cell), time, cell))
+            for dc, dr in ((0, 1),) if falling else DIRECTIONS:
+                nxt = cell[0] + dc, cell[1] + dr
+                tile = level.get(*nxt)
+                if (nxt in done or nxt == self.avoid or (tile != EMPTY and tile not in DIG_TIMES)
+                        or max(abs(nxt[0] - start[0]), abs(nxt[1] - start[1])) > MOLE_GIVE_UP_RANGE):
+                    continue
+                if tile != EMPTY and dr != 1 and not falling and self.would_fall(level, cell, [*dug, nxt]):
+                    continue  # digging that out would cost it its grip here
+                arrival = time + TILE / MOLE_SPEED + DIG_TIMES.get(tile, 0.0)
+                if arrival < times.get(nxt, math.inf):
+                    times[nxt], came_from[nxt] = arrival, cell
+                    heapq.heappush(queue, (arrival, nxt))
+
+        path, cell = [], nearest[2]
+        while cell != start:
+            path.append(cell)
+            cell = came_from[cell]
+        return path[::-1]
+
+    def would_fall(self, level, cell: tuple[int, int], dug=()) -> bool:
+        """Nothing under the cell, and either the hole below isn't its own digging or there's too
+        little rock around to cling to. `dug` are cells it will have dug out itself by then."""
+        below = cell[0], cell[1] + 1
+        if level.is_solid(*below) and below not in dug:
+            return False
+        return (below not in self.tunnel and below not in dug) or not self.clings(level, cell, dug)
 
     @staticmethod
     def can_hold(level, cell: tuple[int, int]) -> bool:
         """There's a floor under the cell, or enough rock around it to cling to. This is what it
         looks for in a cell to move to: it doesn't notice a hole someone else made (should_fall)."""
         col, row = cell
-        return level.is_solid(col, row + 1) or Mole.enclosed(level, cell)
+        return level.is_solid(col, row + 1) or Mole.clings(level, cell)
 
     def should_fall(self, level) -> bool:
-        """Nothing under it, and either the hole below isn't its own digging or there's too
-        little rock around to cling to."""
-        col, row = self.body_cell
-        if level.is_solid(col, row + 1):
-            return False
-        return (col, row + 1) not in self.tunnel or not self.enclosed(level, (col, row))
+        return self.would_fall(level, self.body_cell)
 
     @staticmethod
-    def enclosed(level, cell: tuple[int, int]) -> bool:
+    def clings(level, cell: tuple[int, int], dug=()) -> bool:
+        """It's in a tunnel, braced between two walls, or astride the top of a shaft, climbing out."""
+        col, row = cell
+
+        def solid(c, r):
+            return level.is_solid(c, r) and (c, r) not in dug
+
+        return (Mole.enclosed(level, cell, dug) or solid(col - 1, row) and solid(col + 1, row)
+                or solid(col - 1, row + 1) and solid(col + 1, row + 1))
+
+    @staticmethod
+    def enclosed(level, cell: tuple[int, int], dug=()) -> bool:
         """Enough of the 8 cells around it are solid that it's in a tunnel, not in the open."""
         col, row = cell
-        return sum(level.is_solid(col + dc, row + dr)
+        return sum(level.is_solid(col + dc, row + dr) and (col + dc, row + dr) not in dug
                    for dr in (-1, 0, 1) for dc in (-1, 0, 1) if dc or dr) >= GRIP
 
     def claim_hollow(self, level):
@@ -177,6 +288,8 @@ class Mole(Enemy):
 
         self.vel.update(0, 0)  # it's holding on: knockback doesn't move it
         self.crowded = False
+        if self.rest > 0:
+            return
         if self.target != self.cell and level.is_solid(*self.target):
             self.turn_back()   # something moved in first, such as TNT
         goal = self._centered_in(self.target)
@@ -196,6 +309,8 @@ class Mole(Enemy):
                     self.tunnel.add(self.cell)
                     self.crowded = True
                 else:
+                    if self.target != self.cell:
+                        self.avoid = self.target
                     self.turn_back()
                 return
         self.pos = pos
@@ -224,12 +339,12 @@ class Mole(Enemy):
         heading = (self.facing, 0) if self.loose else self.heading
         if self.digging:  # shove at the rock
             center += pygame.Vector2(heading) * (1 + 2 * math.sin(self.anim * 30))
-        image = _art(heading, int(self.anim * (14 if self.digging else 7)) % 2, self.hurt_timer > 0)
+        image = _art(heading, int(self.anim * (14 if self.digging else 7)) % 2, self.hurt_timer > 0, self.chasing)
         surface.blit(image, image.get_rect(center=(round(center.x), round(center.y))))
 
 
 @functools.lru_cache(maxsize=None)
-def _art(heading: tuple[int, int], frame: int, flash: bool) -> pygame.Surface:
+def _art(heading: tuple[int, int], frame: int, flash: bool, chasing: bool) -> pygame.Surface:
     """The mole facing one of the 4 directions, in one of 2 paddling poses."""
     art = pygame.Surface((TILE, TILE), pygame.SRCALPHA)
     pygame.draw.line(art, SKIN, (1, 18), (6, 18), 2)                 # tail
@@ -237,7 +352,10 @@ def _art(heading: tuple[int, int], frame: int, flash: bool) -> pygame.Surface:
     pygame.draw.ellipse(art, FUR_LIGHT, (8, 18, 14, 7))              # belly
     pygame.draw.polygon(art, FUR, [(20, 9), (29, 16), (20, 23)])     # snout
     pygame.draw.circle(art, SKIN, (29, 16), 2)                       # nose
-    pygame.draw.circle(art, EYE, (21, 13), 1)
+    if chasing:
+        pygame.draw.circle(art, EYE_CHASING, (21, 13), 2)
+    else:
+        pygame.draw.circle(art, EYE, (21, 13), 1)
     x = 20 if frame else 16                                          # front paw, reaching or pulling
     pygame.draw.ellipse(art, SKIN, (x, 20, 9, 7))
     for i in range(3):

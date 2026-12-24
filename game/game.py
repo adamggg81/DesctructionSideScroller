@@ -11,10 +11,11 @@ from .ladder import Ladder
 from .music import Music
 from .sfx import Sfx
 from .enemies import Arrow, Bat, Corpse, Enemy, Mole, Skeleton, Zombie
-from .level import EMPTY, TILE_TYPES, TNT, Level
+from .level import DIRT, EMPTY, STONE, TILE_TYPES, TNT, Level
 from .player import DIRECTIONS, Player
 from .settings import (
-    ARROW_DAMAGE, BAT_ROOM_CHANCE, CORPSE_BLAST_DAMAGE, CORPSE_BLAST_KNOCKBACK, CORPSE_BLAST_RADIUS, EXIT_COLOR, FPS, LADDER_START_COUNT, MAX_DT, PLAYER_MAX_HEALTH,
+    ARROW_DAMAGE, BAT_ROOM_CHANCE, CORPSE_BLAST_DAMAGE, CORPSE_BLAST_KNOCKBACK, CORPSE_BLAST_RADIUS, EXIT_COLOR, FPS, LADDER_START_COUNT, MAX_DT,
+    MOLE_ROCK_RADIUS, MOLE_SAFE_RADIUS, MOLE_SPACING, MOLES, PLAYER_MAX_HEALTH,
     SCREEN_HEIGHT, SCREEN_WIDTH, SKELETON_ROOM_CHANCE, SPIKE_CEILING_RUNS, SPIKE_DAMAGE, SPIKE_ENEMY_COOLDOWN,
     SPIKE_SAFE_RADIUS, STOMP_TOLERANCE, STRIKE_COOLDOWN, STRIKE_KNOCKBACK, ARROW_KNOCKBACK, TEXT_COLOR, TILE, TITLE, ZOMBIE_ROOM_CHANCE,
     TNT_BLAST_DAMAGE, TNT_BLAST_KNOCKBACK, TNT_BLAST_RADIUS, TNT_PUSH_DELAY, TNT_PUSH_SPEED,
@@ -72,7 +73,7 @@ class Game:
 
     def spawn_enemies(self) -> list[Enemy]:
         """Put zombies and skeletons on the floors of cave rooms, and bats on their ceilings,
-        away from the player's start.
+        and moles inside the rock, all away from the player's start.
 
         Each is rolled separately, so a room can have a zombie, a skeleton, both or neither.
         """
@@ -88,6 +89,7 @@ class Game:
                     spots.remove(col)
                     enemies.append(kind(pygame.Vector2(col * TILE, (floor - 2) * TILE)))
         enemies += self.spawn_bats()
+        enemies += self.spawn_moles()
         return enemies
 
     @staticmethod
@@ -121,6 +123,26 @@ class Game:
                 self.level.clear_flora(col, row - 1)  # no vine dangling through it
                 bats.append(Bat((col, row)))
         return bats
+
+    def spawn_moles(self) -> list[Mole]:
+        """Seal moles inside large blocks of dirt and stone, clearing just the cell each starts in."""
+        level, r = self.level, MOLE_ROCK_RADIUS
+        rng = random.Random(level.seed + 3)  # its own stream, so other enemies don't shift
+        spots = [(col, row) for row in range(r, level.rows - r) for col in range(r, level.cols - r)]
+        rng.shuffle(spots)
+        start = int(level.spawn.x // TILE), int(level.spawn.y // TILE)
+        cells = []
+        for col, row in spots:
+            if len(cells) >= MOLES:
+                break
+            if (max(abs(col - start[0]), abs(row - start[1])) > MOLE_SAFE_RADIUS
+                    and all(max(abs(col - c), abs(row - w)) > MOLE_SPACING for c, w in cells)
+                    and all(level.get(c, w) in (DIRT, STONE)
+                            for w in range(row - r, row + r + 1) for c in range(col - r, col + r + 1))):
+                cells.append((col, row))
+        for cell in cells:
+            level.set(*cell, EMPTY)
+        return [Mole(cell) for cell in cells]
 
     def spawn_spikes(self) -> list[Spike]:
         """Floor spikes in the level's pits, and ceiling spikes kept away from the player's
