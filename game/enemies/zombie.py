@@ -1,10 +1,11 @@
-"""Zombie: slow, relentless, and doesn't care about ledges."""
+"""Zombie: slow, relentless, and doesn't care about ledges while it's chasing you."""
 
+import math
 import random
 
 import pygame
 
-from ..settings import ZOMBIE_ACCEL, ZOMBIE_MEMORY, ZOMBIE_SPEED, ZOMBIE_WANDER_SPEED
+from ..settings import MAX_DT, TILE, ZOMBIE_ACCEL, ZOMBIE_MEMORY, ZOMBIE_SPEED, ZOMBIE_WANDER_SPEED
 from .base import Enemy, approach
 from .corpse import Corpse
 
@@ -47,7 +48,7 @@ class Zombie(Enemy):
                 self.facing = 1 if dx > 0 else -1
             target = self.facing * ZOMBIE_SPEED  # straight at the player, ledges or not
         else:
-            # Idle: shuffle around a little, turning at walls
+            # Idle: shuffle around a little, turning at walls and ledges
             self.wander_timer -= dt
             if self.wander_timer <= 0:
                 self.wandering = not self.wandering
@@ -56,11 +57,29 @@ class Zombie(Enemy):
                     self.facing = -self.facing
             if self.hit_wall:
                 self.facing = -self.facing
+            if self.wandering and self.ledge_ahead(level, self.facing):
+                if self.hit_wall or self.ledge_ahead(level, -self.facing):
+                    self.wandering = False  # no room to walk either way: stand still for now
+                else:
+                    self.facing = -self.facing
+            # Don't let leftover speed from a chase carry it over the edge. A hard knockback
+            # (faster than it can walk) still does.
+            if 0 < abs(self.vel.x) <= ZOMBIE_SPEED + 1 and self.ledge_ahead(level, 1 if self.vel.x > 0 else -1):
+                self.vel.x = 0.0
             target = self.facing * ZOMBIE_WANDER_SPEED if self.wandering else 0.0
 
         self.vel.x = approach(self.vel.x, target, ZOMBIE_ACCEL * dt)
         if abs(self.vel.x) > 1:
             self.anim += dt * abs(self.vel.x) / 12
+
+    def ledge_ahead(self, level, direction: int) -> bool:
+        """True if it's standing on terrain and there's no floor just ahead in `direction`.
+        Any drop counts, even one tile: that's how deep a spike pit is."""
+        if not level.solid_rects(self.rect.move(0, 1)):
+            return False  # in the air, swimming, or on another enemy's head
+        look = math.ceil(ZOMBIE_SPEED * MAX_DT)  # at least one frame's movement
+        x = self.rect.right - 1 + look if direction > 0 else self.rect.left - look
+        return not level.is_solid(x // TILE, self.rect.bottom // TILE)
 
     def make_corpse(self):
         return ZombieCorpse(self)
