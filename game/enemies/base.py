@@ -102,6 +102,7 @@ class Enemy(PhysicsBody):
         self.spike_cooldown = 0.0  # > 0 while spikes can't hurt it again
         self.prev_rect = self.rect.copy()  # where it was last frame: which side it touched a spike from
         self.projectiles = []   # things it fired this frame; the game collects them after update()
+        self.digs = []          # cells it dug out this frame; the game breaks them after update()
         self.wading = Wading()  # the water it's in; the game keeps this up to date
         self.noise = None       # name of a sound it made this frame; the game plays and clears it
 
@@ -127,6 +128,10 @@ class Enemy(PhysicsBody):
         self.hurt_timer = max(0.0, self.hurt_timer - dt)
         self.spike_cooldown = max(0.0, self.spike_cooldown - dt)
         self.think(dt, level, player, view)
+        self.move(dt, level, blockers)
+
+    def move(self, dt: float, level, blockers):
+        """Movement hook: normal physics unless a subclass gets around some other way."""
         self.apply_physics(dt, level, blockers, gravity=not self.FLIES, push=self.wading.push)
 
     def think(self, dt: float, level, player, view: pygame.Rect):

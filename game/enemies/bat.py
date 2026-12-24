@@ -50,6 +50,7 @@ class Bat(Enemy):
         self.path = []               # open cells to fly through when the player is out of sight
         self.way_out = []            # open cells to fly through to get out of water under a ceiling
         self.replan_timer = 0.0
+        self.no_route = False        # the last search found no way to the player
         self.detour_timer = 0.0      # > 0 while it sticks to the path after bumping into rock
         self.anim = random.uniform(0, 10)
 
@@ -92,11 +93,13 @@ class Bat(Enemy):
             # (rounding, or the player moving) puts it on a path for a moment.
             if self.terrain_hits and not self.path:
                 self.detour_timer = self.DETOUR_TIME
-                self.replan_timer = 0.0
+                if not self.no_route:  # else it's pressed against rock with no way round: don't search every frame
+                    self.replan_timer = 0.0
             self.detour_timer = max(0.0, self.detour_timer - dt)
             waypoint = None
             if self.detour_timer <= 0 and self._can_fly(level, target):
                 self.path = []
+                self.no_route = False
             else:
                 waypoint = self._follow_path(dt, level, player, me)
             to = (waypoint or target) - me
@@ -170,11 +173,13 @@ class Bat(Enemy):
         return True
 
     def _follow_path(self, dt, level, player, me: pygame.Vector2) -> pygame.Vector2 | None:
-        """The center of the next cell on a path to the player, re-planned every so often."""
+        """The center of the next cell on a path to the player, re-planned every so often.
+        Without a path it looks for one at once, unless it just looked and there was none."""
         self.replan_timer -= dt
-        if self.replan_timer <= 0 or not self.path:
+        if self.replan_timer <= 0 or not (self.path or self.no_route):
             self.replan_timer = BAT_REPLAN_TIME
             self.path = self._find_path(level, (int(me.x // TILE), int(me.y // TILE)), player)
+            self.no_route = not self.path
         return self._next_waypoint(self.path, me)
 
     @staticmethod

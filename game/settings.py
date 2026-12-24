@@ -100,6 +100,24 @@ BAT_PATH_RANGE = 30          # tiles: with no clear line to the player it flies 
 BAT_REPLAN_TIME = 0.4        # s between path searches
 BAT_ROOM_CHANCE = 0.5        # chance each cave room (except the start) gets a bat on its ceiling
 
+# Mole
+MOLES = 12                   # per level, each sealed inside solid rock (fewer if they don't fit)
+MOLE_ROCK_RADIUS = 3         # tiles of dirt or stone needed on every side of where one starts: 3 = a 7x7 block
+MOLE_SPACING = 12            # tiles kept between where they start
+MOLE_SAFE_RADIUS = 15        # tiles around the player's start kept free of them
+MOLE_HITBOX = 26             # px, square: what touches you and what your sword hits. At most TILE (32). It's
+                             # always drawn a full tile wide, and can turn in its tunnels at any size
+MOLE_SPEED = 80.0            # px/s through open tunnel
+MOLE_DIG_TIME_DIRT = 0.35    # s to dig out one dirt tile, before it moves in
+MOLE_DIG_TIME_STONE = 0.9    # same for stone. It can't dig metal or TNT
+MOLE_TURN_CHANCE = 0.25      # chance at each tile that a wandering mole turns instead of going straight on
+MOLE_ACTIVE_RANGE = 20       # tiles: farther from you than this it sleeps, so it can't hollow out the level unseen
+MOLE_CHASE_RANGE = 8         # tiles, straight through rock: closer than this it starts chasing you...
+MOLE_GIVE_UP_RANGE = 14      # ...and farther than this it stops. Its routes can't stray farther from it either
+MOLE_REST_TIME = 0.8         # s it stops still after touching you: your chance to hit back
+MOLE_EMERGE_TIME = 0.5       # s after it digs out the floor you're standing on that it can't be stomped,
+                             # so dropping onto it hurts you instead
+
 # Bodies left behind by defeated enemies: crumple, flash, then explode
 CORPSE_CRUMPLE_TIME = 0.3    # seconds of the slump-to-the-floor animation
 CORPSE_FLASHES = 3

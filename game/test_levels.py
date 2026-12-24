@@ -13,9 +13,11 @@ around every map, so it doesn't need its own.
     E  exit door: its bottom-left cell (the door is 2 wide, 3 tall, all open)
     Z  zombie, K  skeleton: the cell the feet are in, like P
     B  bat: the cell it hangs in, right under a solid tile
+    D  mole (digger): the cell it starts in, usually sealed inside rock
     ~  water: an open cell filled with it (it runs off if nothing holds it in)
 
-To add a level, append a TestLevel to LEVELS; it gets the next number key.
+To add a level, append a TestLevel to LEVELS; it gets the next number key
+(after the 9th, load it by name with --test).
 """
 
 from dataclasses import dataclass
@@ -24,7 +26,7 @@ from .settings import SCREEN_TILES_H, SCREEN_TILES_W
 from .tiles import DIRT, EMPTY, METAL, STONE, TNT
 
 TERRAIN = {".": EMPTY, "#": DIRT, "S": STONE, "M": METAL, "T": TNT, "~": EMPTY}
-MARKERS = "PEZKBv^"  # all sit in open cells
+MARKERS = "PEZKBDv^"  # all sit in open cells
 
 
 @dataclass
@@ -174,6 +176,30 @@ TestLevel("crazy_tnt", "Bat behind a wall: it has to fly down and under the wall
         "#####################################################.......",
         "#####################################################....E..",
         "############################################################",
+    ]),
+    TestLevel("mole_dig", "Three moles wandering in the rock under you, past stone (slower to dig), metal, TNT "
+                          "and a pool. Dig down to meet them.", [
+        "##################################",
+        "##################################",
+        "##################################",
+        "#####D######SSSSS#################",
+        "########D###SSSSS#####T###########",
+        "##################################",
+        "..................................",
+        "..................................",
+        "..................................",
+        ".....D..................E........P",
+        "#######~~~~#######################",
+        "#######~~~~#######################",
+        "##################################",
+        "#####D######SSSSS#################",
+        "############SSSSS#####T###########",
+        "############SSDSS#################",
+        "####T#######SSSSS####MM###########",
+        "############SSSSS####MM###########",
+        "##################################",
+        "########T############D############",
+        "##################################",
     ]),
 ]
 
