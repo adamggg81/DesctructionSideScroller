@@ -24,7 +24,7 @@ from .settings import (
     WATER_CELLS_PER_TILE, WATER_COLOR_DEEP, WATER_COLOR_SHALLOW, WATER_EVAPORATE, WATER_FLOW_REACH,
     WATER_FLOW_SMOOTHING, WATER_STEPS_PER_SECOND, WATER_SURFACE_COLOR, WATER_THIN,
 )
-from .tiles import EMPTY, FLORA_TOP_MASK, GRASS, METAL, TILE_TYPES
+from .tiles import EMPTY, FLORA_TOP_MASK, GRASS, METAL, TILE_TYPES, TNT
 
 N = WATER_CELLS_PER_TILE
 CELL = TILE // N        # px
@@ -428,11 +428,22 @@ class Water:
         overlay.blit(overlay, area, area.move(dx * TILE_OUTLINE, dy * TILE_OUTLINE), pygame.BLEND_RGBA_MAX)
 
     def _fill_corner(self, overlay, col, row, dx, dy, left, top, cuts):
-        """Fill a rounded corner, row by row, with the pixel beside it. `cuts` has each row's width."""
+        """Fill a rounded corner, row by row, with the pixel beside it. `cuts` has each row's width.
+        With TNT beside it, it's filled column by column with the pixel above or below instead."""
+        if self._tnt_in(col + dx, row):
+            y = top - 1 if dy < 0 else top + TILE
+            if 0 <= y < overlay.get_height():
+                for i, cut in enumerate(cuts):  # a corner is symmetric, so its rows serve as columns
+                    x = left + i if dx < 0 else left + TILE - 1 - i
+                    if 0 <= x < overlay.get_width():
+                        color = overlay.get_at((x, y))
+                        if color.a:
+                            overlay.fill(color, (x, top if dy < 0 else top + TILE - cut, 1, cut))
+            return
         beside = left - 1 if dx < 0 else left + TILE
         if not 0 <= beside < overlay.get_width():
             return
-        if dy > 0:  # water falling past a bottom corner doesn't cling to it
+        if dy > 0 and not self._tnt_in(col, row + 1):  # water falling past a bottom corner doesn't cling to it
             under = (row + 1) * N * self.width + col * N + (0 if dx < 0 else N - 1)
             if self.amount[under] < VISIBLE:
                 return
@@ -442,6 +453,11 @@ class Water:
                 color = overlay.get_at((beside, y))
                 if color.a:
                     overlay.fill(color, (left if dx < 0 else left + TILE - cut, y, cut, 1))
+
+    def _tnt_in(self, col: int, row: int) -> bool:
+        """TNT is in a cell, or still sliding out of it."""
+        level = self.level
+        return level.get(col, row) == TNT or level.cell_rect(col, row).collidelist(level.sliding) != -1
 
     @staticmethod
     def _fill_run(overlay, run, ox: int, y: int):
