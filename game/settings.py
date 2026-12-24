@@ -101,7 +101,7 @@ BAT_REPLAN_TIME = 0.4        # s between path searches
 BAT_ROOM_CHANCE = 0.5        # chance each cave room (except the start) gets a bat on its ceiling
 
 # Mole
-MOLES = 12                   # per level, each sealed inside solid rock (fewer if they don't fit)
+MOLES = 30                   # per level, each sealed inside solid rock (fewer if they don't fit)
 MOLE_ROCK_RADIUS = 3         # tiles of dirt or stone needed on every side of where one starts: 3 = a 7x7 block
 MOLE_SPACING = 12            # tiles kept between where they start
 MOLE_SAFE_RADIUS = 15        # tiles around the player's start kept free of them
