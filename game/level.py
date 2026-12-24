@@ -38,6 +38,7 @@ class Level:
         self.test_name = None      # set on hand-made test levels (see test_levels.py)
         self.ceiling_spikes = []   # test levels only; generated levels' are scattered by the game
         self.enemy_spawns = None   # test levels only: (marker letter, cell) for each enemy
+        self.mole_tunnels = set()  # cells dug out by any mole: moles can cling above them, and hear you in them
         self._generate(random.Random(self.seed))
         self._decorate(random.Random(self.seed ^ 0x5EED))  # own stream: decoration never shifts the layout
         self._keys = [[None] * self.cols for _ in range(self.rows)]  # cached art key per cell
@@ -61,6 +62,7 @@ class Level:
         level.ceiling_spikes = layout.ceiling_spikes
         level.tnt_cells = layout.tnt_cells
         level.enemy_spawns = layout.enemies
+        level.mole_tunnels = set()
         level.rooms, level.links, level.stair_steps = [], [], set()
         veins = ORE_VEINS * level.cols * level.rows // (LEVEL_COLS * LEVEL_ROWS)  # same density
         level._decorate(random.Random(0x5EED), veins)

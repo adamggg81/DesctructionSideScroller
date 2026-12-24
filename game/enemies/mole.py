@@ -4,12 +4,12 @@ It moves one whole cell at a time, the way pushed TNT does: pick a neighbouring 
 if it's solid, then slide to its center. Every move starts and ends centered on a cell, so it can
 always turn, whatever its hitbox size, and gravity, currents and knockback don't affect it.
 
-That only works while it has something to hold on to. It clings to the shafts and crossings it dug
-itself, but over a hole made by anything else, or with the rock around it gone, it comes loose: it
+That only works while it has something to hold on to. It clings to the shafts and crossings that it or
+any other mole dug, but over a hole made by anything else, or with the rock around it gone, it comes loose: it
 falls with normal physics until it lands, then goes back to moving by cells.
 
 Far from the player it sleeps. Nearer, it wanders, keeping to rock and its own tunnels rather than breaking
-into caves. Close by, it chases them, by whichever way is quickest: digging, or along open tunnels and
+into caves. If they set foot in any mole's tunnel close by, it chases them, by whichever way is quickest: digging, or along open tunnels and
 cave floors. It can't climb in the open, so to reach a ledge it goes up through the rock.
 """
 
@@ -21,8 +21,8 @@ import random
 import pygame
 
 from ..settings import (
-    MOLE_ACTIVE_RANGE, MOLE_CHASE_RANGE, MOLE_DIG_TIME_DIRT, MOLE_DIG_TIME_STONE, MOLE_EMERGE_TIME,
-    MOLE_GIVE_UP_RANGE, MOLE_HITBOX, MOLE_REST_TIME, MOLE_SPEED, MOLE_TURN_CHANCE, TILE,
+    MOLE_ACTIVE_RANGE, MOLE_CHASE_IN_TUNNELS, MOLE_CHASE_RANGE, MOLE_DIG_TIME_DIRT, MOLE_DIG_TIME_STONE,
+    MOLE_EMERGE_TIME, MOLE_GIVE_UP_RANGE, MOLE_HITBOX, MOLE_REST_TIME, MOLE_SPEED, MOLE_TURN_CHANCE, TILE,
 )
 from ..tiles import DIRT, EMPTY, STONE
 from .base import Enemy
@@ -92,7 +92,11 @@ class Mole(Enemy):
         self.wait = max(0.0, self.wait - dt)
         self.emerging = max(0.0, self.emerging - dt)
         distance = self.center.distance_to(player.rect.center) / TILE
-        self.chasing = not player.dead and distance <= (MOLE_GIVE_UP_RANGE if self.chasing else MOLE_CHASE_RANGE)
+        if self.chasing:  # it keeps after them once they've left the tunnels
+            self.chasing = not player.dead and distance <= MOLE_GIVE_UP_RANGE
+        else:
+            self.chasing = (not player.dead and distance <= MOLE_CHASE_RANGE
+                            and (not MOLE_CHASE_IN_TUNNELS or self.in_tunnels(level, player.rect)))
         self.asleep = not self.chasing and distance > MOLE_ACTIVE_RANGE
         if not self.asleep:
             self.anim += dt
@@ -126,6 +130,7 @@ class Mole(Enemy):
             self.dig_time += dt
             if self.dig_time >= DIG_TIMES[tile]:
                 self.digs.append(ahead)  # the game breaks it; next frame it's open, so move in
+                level.mole_tunnels.add(ahead)
                 feet = player.rect.move(0, 1)
                 if feet.bottom - 1 == ahead[1] * TILE and feet.colliderect(level.cell_rect(*ahead)):
                     self.emerging = MOLE_EMERGE_TIME
@@ -133,6 +138,13 @@ class Mole(Enemy):
             self.digging = None
             if tile == EMPTY:
                 self.target = ahead
+
+    @staticmethod
+    def in_tunnels(level, rect: pygame.Rect) -> bool:
+        """Any part of `rect` is in a cell that a mole dug out."""
+        return any((col, row) in level.mole_tunnels
+                   for row in range(rect.top // TILE, (rect.bottom - 1) // TILE + 1)
+                   for col in range(rect.left // TILE, (rect.right - 1) // TILE + 1))
 
     def head_for(self, level, player) -> bool:
         """Face the next cell on the way to the player. False if it's already as close as it can get."""
@@ -196,12 +208,14 @@ class Mole(Enemy):
         return path[::-1]
 
     def would_fall(self, level, cell: tuple[int, int], dug=()) -> bool:
-        """Nothing under the cell, and either the hole below isn't its own digging or there's too
-        little rock around to cling to. `dug` are cells it will have dug out itself by then."""
+        """Nothing under the cell, and either the hole below isn't a mole's digging (its own or
+        another's) or there's too little rock around to cling to. `dug` are cells it will have dug
+        out itself by then."""
         below = cell[0], cell[1] + 1
         if level.is_solid(*below) and below not in dug:
             return False
-        return (below not in self.tunnel and below not in dug) or not self.clings(level, cell, dug)
+        moles_own = below in self.tunnel or below in level.mole_tunnels or below in dug
+        return not moles_own or not self.clings(level, cell, dug)
 
     @staticmethod
     def can_hold(level, cell: tuple[int, int]) -> bool:

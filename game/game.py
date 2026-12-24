@@ -78,6 +78,9 @@ class Game:
         Each is rolled separately, so a room can have a zombie, a skeleton, both or neither.
         """
         if self.level.enemy_spawns is not None:  # a test level places its own
+            self.level.mole_tunnels.update(  # except one placed in the open
+                cell for letter, cell in self.level.enemy_spawns
+                if letter == "D" and Mole.enclosed(self.level, cell))
             return [self.make_enemy(letter, cell) for letter, cell in self.level.enemy_spawns]
         rng = random.Random(self.level.seed)
         enemies = []
@@ -142,6 +145,7 @@ class Game:
                 cells.append((col, row))
         for cell in cells:
             level.set(*cell, EMPTY)
+        level.mole_tunnels.update(cells)
         return [Mole(cell) for cell in cells]
 
     def spawn_spikes(self) -> list[Spike]:
