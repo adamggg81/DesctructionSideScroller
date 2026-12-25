@@ -2,7 +2,7 @@
 
 import pygame
 
-from ..settings import GRAVITY, MAX_FALL_SPEED, TILE
+from ..settings import ENEMY_NOTICE_RANGE_H, ENEMY_NOTICE_RANGE_W, GRAVITY, MAX_FALL_SPEED, TILE
 from ..wading import Wading
 
 
@@ -119,23 +119,29 @@ class Enemy(PhysicsBody):
             self.alive = False
 
     # ----------------------------------------------------------------- update
-    def update(self, dt: float, level, player, view: pygame.Rect, blockers=()):
-        """Called once per frame. `view` is the camera's visible area in world pixels.
+    def update(self, dt: float, level, player, blockers=()):
+        """Called once per frame.
 
         `blockers` are the rects of the other enemies, which this one can't move into.
         """
         self.prev_rect = self.rect.copy()
         self.hurt_timer = max(0.0, self.hurt_timer - dt)
         self.spike_cooldown = max(0.0, self.spike_cooldown - dt)
-        self.think(dt, level, player, view)
+        self.think(dt, level, player)
         self.move(dt, level, blockers)
 
     def move(self, dt: float, level, blockers):
         """Movement hook: normal physics unless a subclass gets around some other way."""
         self.apply_physics(dt, level, blockers, gravity=not self.FLIES, push=self.wading.push)
 
-    def think(self, dt: float, level, player, view: pygame.Rect):
+    def think(self, dt: float, level, player):
         """AI hook: decide where to go by setting self.vel.x (and anything else)."""
+
+    def notices(self, player) -> bool:
+        """True if any part of it is within ENEMY_NOTICE_RANGE_W/H tiles of the player's center."""
+        area = pygame.Rect(0, 0, int(2 * ENEMY_NOTICE_RANGE_W * TILE), int(2 * ENEMY_NOTICE_RANGE_H * TILE))
+        area.center = player.rect.center
+        return self.rect.colliderect(area)
 
     def touched_player(self):
         """Called when it bumps into the player without being stomped, hurt or not."""

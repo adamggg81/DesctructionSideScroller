@@ -8,7 +8,7 @@ import pygame
 
 from ..settings import (
     ARROW_HEIGHT, GRAVITY, MAX_DT, SKELETON_ACCEL, SKELETON_AIM_BUFFER, SKELETON_DRAW_TIME,
-    SKELETON_EXPLOSIVE_CHANCE, SKELETON_FOLLOW_MARGIN,
+    SKELETON_EXPLOSIVE_CHANCE, SKELETON_FOLLOW_DISTANCE,
     SKELETON_JUMP_COOLDOWN, SKELETON_JUMP_HEIGHT, SKELETON_JUMP_SPEED_X, SKELETON_KEEP_DISTANCE,
     SKELETON_LEDGE_PANIC_DISTANCE, SKELETON_SHOOT_COOLDOWN, SKELETON_SPEED, TILE,
 )
@@ -57,13 +57,13 @@ class Skeleton(Enemy):
     def arrow_y(self) -> int:
         return self.rect.bottom - ARROW_HEIGHT
 
-    def update(self, dt, level, player, view, blockers=()):
+    def update(self, dt, level, player, blockers=()):
         self.blockers = blockers
-        super().update(dt, level, player, view, blockers)
+        super().update(dt, level, player, blockers)
 
-    def think(self, dt, level, player, view):
+    def think(self, dt, level, player):
         self.jump_timer = max(0.0, self.jump_timer - dt)
-        self.sees_player = self.rect.colliderect(view) and not player.dead
+        self.sees_player = self.notices(player) and not player.dead
         dx = player.rect.centerx - self.rect.centerx
         if self.sees_player and abs(dx) > 4:
             self.facing = 1 if dx > 0 else -1  # always faces the player, even while backing off
@@ -87,7 +87,7 @@ class Skeleton(Enemy):
                 self.explosive_shot = random.random() < SKELETON_EXPLOSIVE_CHANCE
             elif abs(dx) < SKELETON_KEEP_DISTANCE * TILE:
                 target = -self.facing * SKELETON_SPEED  # back away
-            elif self.near_screen_edge(view):
+            elif abs(dx) > SKELETON_FOLLOW_DISTANCE * TILE:
                 target = self.facing * SKELETON_SPEED   # follow, so the player stays in sight
 
         # Never walk off a ledge. Backing into a wall or an enemy, jump backwards over it.
@@ -108,14 +108,6 @@ class Skeleton(Enemy):
         self.vel.x = approach(self.vel.x, target, SKELETON_ACCEL * dt)
         if abs(self.vel.x) > 1:
             self.anim += dt * abs(self.vel.x) / 10
-
-    def near_screen_edge(self, view: pygame.Rect) -> bool:
-        """True if it's within SKELETON_FOLLOW_MARGIN tiles of the screen edge behind it
-        (the side away from the player), about to drop out of sight."""
-        margin = SKELETON_FOLLOW_MARGIN * TILE
-        if self.facing > 0:
-            return self.rect.left - view.left < margin
-        return view.right - self.rect.right < margin
 
     def lined_up(self, player) -> bool:
         """True if an arrow shot now would cross the player standing up, give or take

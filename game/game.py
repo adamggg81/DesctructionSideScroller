@@ -225,7 +225,7 @@ class Game:
         # before it have already moved this frame.
         blockers = [e.rect for e in self.enemies if e.alive]
         for enemy in self.enemies:
-            enemy.update(dt, self.level, self.player, view, blockers)
+            enemy.update(dt, self.level, self.player, blockers)
             if enemy.projectiles:
                 self.play_sound("arrow", enemy.rect.center)
             if enemy.noise:

@@ -35,9 +35,9 @@ class Zombie(Enemy):
     def chasing(self) -> bool:
         return self.memory > 0
 
-    def think(self, dt, level, player, view):
-        # Sees the player while both are on the same screen; remembers briefly after.
-        if self.rect.colliderect(view):
+    def think(self, dt, level, player):
+        # Notices the player within range; remembers briefly after.
+        if self.notices(player):
             self.memory = ZOMBIE_MEMORY
         else:
             self.memory = max(0.0, self.memory - dt)

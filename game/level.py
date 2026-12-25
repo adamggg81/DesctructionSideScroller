@@ -6,7 +6,7 @@ import random
 import pygame
 
 from .settings import (
-    GRASS_CHANCE, LEVEL_COLS, LEVEL_ROWS, LEVEL_SCREENS_H, LEVEL_SCREENS_W, MOSS_CHANCE, ORE_VEINS,
+    GRASS_CHANCE, LEVEL_COLS, LEVEL_ROOMS_H, LEVEL_ROOMS_W, LEVEL_ROWS, MOSS_CHANCE, ORE_VEINS,
     SPIKE_PIT_MAX_WIDTH, SPIKE_PITS, SPIKE_SAFE_RADIUS, SPIKE_SPACING, TILE, TNT_BURIED, TNT_ON_FLOOR,
     TNT_SAFE_RADIUS, TNT_SPACING, VINE_CHANCE, WATER_POOL_DEPTH, WATER_POOL_SPACING, WATER_POOL_WIDTH, WATER_POOLS,
     WATER_SAFE_RADIUS,
@@ -144,8 +144,8 @@ class Level:
         for _ in range(cols * rows // 400):
             self._fill_blob(rng.uniform(0, cols), rng.uniform(0, rows), rng.uniform(0.8, 2.0), METAL)
 
-        # 2. A lattice of cave rooms, roughly one per screen. Each node is (center col, floor row).
-        nx, ny = LEVEL_SCREENS_W, LEVEL_SCREENS_H
+        # 2. A lattice of cave rooms, roughly one per ROOM_SPACING. Each node is (center col, floor row).
+        nx, ny = LEVEL_ROOMS_W, LEVEL_ROOMS_H
         cell_w, cell_h = cols / nx, rows / ny
         nodes = {}
         for i in range(nx):

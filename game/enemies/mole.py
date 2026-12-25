@@ -91,7 +91,7 @@ class Mole(Enemy):
         self.rest = MOLE_REST_TIME
 
     # ------------------------------------------------------------------ AI
-    def think(self, dt, level, player, view):
+    def think(self, dt, level, player):
         self.rest = max(0.0, self.rest - dt)
         self.wait = max(0.0, self.wait - dt)
         self.emerging = max(0.0, self.emerging - dt)

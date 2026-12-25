@@ -55,7 +55,7 @@ class Bat(Enemy):
         self.anim = random.uniform(0, 10)
 
     # ------------------------------------------------------------------ AI
-    def think(self, dt, level, player, view):
+    def think(self, dt, level, player):
         if not self.awake:
             if self._should_wake(level, player):
                 self.awake = True

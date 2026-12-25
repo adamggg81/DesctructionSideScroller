@@ -6,18 +6,21 @@ TITLE = "Destruction Side-Scroller"
 
 # ---------------------------------------------------------------- grid & screen
 TILE = 32
-SCREEN_TILES_W = 30
-SCREEN_TILES_H = 17
-SCREEN_WIDTH = TILE * SCREEN_TILES_W    # 960
-SCREEN_HEIGHT = TILE * SCREEN_TILES_H   # 544
+SCREEN_TILES_W = 42
+SCREEN_TILES_H = 30
+SCREEN_WIDTH = TILE * SCREEN_TILES_W
+SCREEN_HEIGHT = TILE * SCREEN_TILES_H
 FPS = 60
 MAX_DT = 1 / 30  # clamp frame time so a hitch can't push anything through a tile
 
-# Level size, measured in screens
-LEVEL_SCREENS_W = 8
-LEVEL_SCREENS_H = 4
-LEVEL_COLS = SCREEN_TILES_W * LEVEL_SCREENS_W   # 240
-LEVEL_ROWS = SCREEN_TILES_H * LEVEL_SCREENS_H   # 68
+# Level size in tiles, whatever the screen size
+LEVEL_COLS = 240
+LEVEL_ROWS = 68
+# One cave room per this many tiles, so a smaller level gets fewer rooms rather than cramped ones
+ROOM_SPACING_W = 30
+ROOM_SPACING_H = 17
+LEVEL_ROOMS_W = max(1, round(LEVEL_COLS / ROOM_SPACING_W))  # 8
+LEVEL_ROOMS_H = max(1, round(LEVEL_ROWS / ROOM_SPACING_H))  # 4
 
 # ---------------------------------------------------------------------- player
 PLAYER_W_TILES = 1
@@ -60,17 +63,22 @@ PLAYER_CROUCH_HEIGHT = 32    # px: body height while crouching (standing is 64).
                              # tunnels; that's also well below ARROW_HEIGHT, so it ducks arrows
 
 # ---------------------------------------------------------------------- enemies
+# Zombies and skeletons notice the player within this many tiles, whatever the screen size
+ENEMY_NOTICE_RANGE_W = 15    # to either side
+ENEMY_NOTICE_RANGE_H = 8.5   # up or down
+
 ZOMBIE_SPEED = 85.0          # player runs at RUN_SPEED (220)
 ZOMBIE_WANDER_SPEED = 30.0
 ZOMBIE_ACCEL = 600.0
-ZOMBIE_MEMORY = 1.5          # seconds it keeps chasing after the player leaves the screen
+ZOMBIE_MEMORY = 1.5          # seconds it keeps chasing after the player gets out of range (ENEMY_NOTICE_RANGE_*)
 ZOMBIE_ROOM_CHANCE = 0.7     # chance each cave room (except the start) gets a zombie
 
 # Skeleton archer
 SKELETON_SPEED = 100.0          # backing-away speed; slow enough to catch
 SKELETON_ACCEL = 600.0
-SKELETON_KEEP_DISTANCE = 10    # tiles: backs away while on screen and the player is closer than this
-SKELETON_FOLLOW_MARGIN = 3     # tiles: this close to the screen edge, it walks toward the player instead
+SKELETON_KEEP_DISTANCE = 10    # tiles: backs away while the player is closer than this
+SKELETON_FOLLOW_DISTANCE = 11.5  # tiles: farther than this, it walks toward the player instead. Keep above
+                               # SKELETON_KEEP_DISTANCE; in between, it stands its ground
 SKELETON_SHOOT_COOLDOWN = 2.0  # seconds after releasing an arrow before it starts drawing the next
 SKELETON_AIM_BUFFER = 2        # tiles: also shoots when you're this far above/below its arrow's path
 SKELETON_DRAW_TIME = 0.5       # seconds it stands still drawing the bow before release: the warning
