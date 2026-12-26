@@ -14,7 +14,7 @@ around every map, so it doesn't need its own.
     Z  zombie, K  skeleton, F  frog: the cell the feet are in, like P
     B  bat: the cell it hangs in, right under a solid tile
     D  mole (digger): the cell it starts in, usually sealed inside rock
-    ~  water: an open cell filled with it (it runs off if nothing holds it in)
+    ~  water, L  lava: an open cell filled with it (it runs off if nothing holds it in)
 
 To add a level, append a TestLevel to LEVELS; it gets the next number key
 (after the 9th, load it by name with --test).
@@ -25,7 +25,7 @@ from dataclasses import dataclass
 from .settings import SCREEN_TILES_H, SCREEN_TILES_W
 from .tiles import DIRT, EMPTY, METAL, STONE, TNT
 
-TERRAIN = {".": EMPTY, "#": DIRT, "S": STONE, "M": METAL, "T": TNT, "~": EMPTY}
+TERRAIN = {".": EMPTY, "#": DIRT, "S": STONE, "M": METAL, "T": TNT, "~": EMPTY, "L": EMPTY}
 MARKERS = "PEZKFBDv^"  # all sit in open cells
 
 
@@ -49,6 +49,7 @@ class Layout:
     tnt_cells: list[tuple[int, int]]
     enemies: list[tuple[str, tuple[int, int]]]  # (marker letter, cell)
     water_tiles: list[tuple[int, int]]
+    lava_tiles: list[tuple[int, int]]
 
 
 LEVELS = [
@@ -234,6 +235,23 @@ TestLevel("crazy_tnt", "Bat behind a wall: it has to fly down and under the wall
         "###########################################~~~~~##########################",
         "##########################################################################",
     ]),
+    TestLevel("lava", "Strike the wall right of the start to drain a lava pool. Then: water to drop into lava, lava "
+                      "to drop into water, the two side by side, and enemies beyond a lava pool.", [
+        ".......................#~~~~~#......#LLLLL#..............................B..............",
+        ".......................#~~~~~#......#LLLLL#.............................................",
+        ".........T.............#~~~~~#......#LLLLL#.............................................",
+        "......####LLLLLL#......#######......#######.............................................",
+        ".........#LLLLLL#................................#~~~~#LLLL#............................",
+        ".........#LLLLLL#................................#~~~~#LLLL#............................",
+        ".........#LLLLLL#................................#~~~~#LLLL#............................",
+        ".........#LLLLLL#................................#~~~~#LLLL#............................",
+        ".P.......#LLLLLL#................................#~~~~#LLLL#..............Z..F...K...E..",
+        "##########################LLLL#########~~~~#######################LLLL##################",
+        "##########################LLLL#########~~~~#######################LLLL##################",
+        "##########################LLLL#########~~~~#######################LLLL##################",
+        "########################################################################################",
+        "########################################################################################",
+    ]),
 ]
 
 def find(key: str) -> int | None:
@@ -256,7 +274,7 @@ def parse(index: int) -> Layout:
             grid[r][c] = DIRT
 
     found = {"spawn": None, "exit": None}
-    spike_pits, ceiling_spikes, tnt_cells, enemies, water_tiles = [], [], [], [], []
+    spike_pits, ceiling_spikes, tnt_cells, enemies, water_tiles, lava_tiles = [], [], [], [], [], []
     for map_row, line in enumerate(level.rows):
         for map_col, ch in enumerate(line):
             col, row = map_col + 1, map_row + top + 1
@@ -266,6 +284,8 @@ def parse(index: int) -> Layout:
                     tnt_cells.append((col, row))
                 elif ch == "~":
                     water_tiles.append((col, row))
+                elif ch == "L":
+                    lava_tiles.append((col, row))
                 continue
             if ch not in MARKERS:
                 raise ValueError(f"test level {level.name!r}: unknown character {ch!r} at {map_col},{map_row}")
@@ -283,4 +303,4 @@ def parse(index: int) -> Layout:
     if not found["spawn"] or not found["exit"]:
         raise ValueError(f"test level {level.name!r} needs a P and an E")
     return Layout(level.name, level.description, grid, found["spawn"], found["exit"],
-                  spike_pits, ceiling_spikes, tnt_cells, enemies, water_tiles)
+                  spike_pits, ceiling_spikes, tnt_cells, enemies, water_tiles, lava_tiles)

@@ -1,25 +1,30 @@
-"""Water: pools that pour out when the tiles around them break, and the currents that makes.
+"""Liquids: pools that pour out when the tiles around them break, and the currents that makes.
 
-The level is divided into small square water cells (WATER_CELLS_PER_TILE across a tile), each
-holding an amount from 0 (dry) to 1 (full). Every step, water drops into the cell below it if
+A Liquid simulates and draws all of one kind of liquid in a level. Its LiquidType says how fast
+and thick it is, and its colors. WATER and LAVA are the two kinds.
+
+The level is divided into small square liquid cells (WATER_CELLS_PER_TILE across a tile), each
+holding an amount from 0 (dry) to 1 (full). Every step, liquid drops into the cell below it if
 there's room, and otherwise evens out with cells a short way along its row. Pressure is
-approximated: water joined below the surface slowly shares its level (_share_levels), so a pool
-drains through an underwater hole until both sides match. Thin films left on a floor evaporate.
+approximated: liquid joined below the surface slowly shares its level (_share_levels), so a pool
+drains through a submerged hole until both sides match. Thin films left on a floor evaporate.
 
-Only `active` cells are simulated: ones that just changed, and their neighbours. Still water
+Only `active` cells are simulated: ones that just changed, and their neighbours. Still liquid
 costs nothing until Level.set() reports a changed tile next to it (tile_changed).
 
-Cells have no velocity of their own, so `flow` keeps a fading record of the water that moved
+Cells have no velocity of their own, so `flow` keeps a fading record of the liquid that moved
 sideways through each one. sense() turns that into the depth and speed around a body.
 """
 
 import functools
 import math
 import random
+from dataclasses import dataclass
 
 import pygame
 
 from .settings import (
+    LAVA_BURN_MIN, LAVA_COLOR_DEEP, LAVA_COLOR_SHALLOW, LAVA_FLOW_REACH, LAVA_STEPS_PER_SECOND, LAVA_SURFACE_COLOR,
     METAL_CORNER_RADIUS, TILE, TILE_CORNER_RADIUS, TILE_FILLET_RADIUS, TILE_OUTLINE, WATER_CELL_BUDGET,
     WATER_CELLS_PER_TILE, WATER_COLOR_DEEP, WATER_COLOR_SHALLOW, WATER_EVAPORATE, WATER_FLOW_REACH,
     WATER_FLOW_SMOOTHING, WATER_STEPS_PER_SECOND, WATER_SURFACE_COLOR, WATER_THIN,
@@ -28,43 +33,67 @@ from .tiles import EMPTY, FLORA_TOP_MASK, GRASS, METAL, TILE_TYPES, TNT
 
 N = WATER_CELLS_PER_TILE
 CELL = TILE // N        # px
-FULL = 0.9              # a cell this full holds up the water above it
-LEVEL_EPS = 0.005       # neighbours closer than this count as level, so water comes to rest
+FULL = 0.9              # a cell this full holds up the liquid above it
+LEVEL_EPS = 0.005       # neighbours closer than this count as level, so liquid comes to rest
 TRACE = 0.003           # less than this is dropped
 VISIBLE = 0.06          # less than this isn't drawn
 SURFACE_FILL = 0.5      # how full a new pool's top row of cells is: the surface sits just below the lip
-PRESSED = 0.7           # a cell this full under a ceiling, joined to higher water, is drawn full
-SHARE_EVERY = 3         # steps between passes that even out joined bodies of water
+PRESSED = 0.7           # a cell this full under a ceiling, joined to higher liquid, is drawn full
+SHARE_EVERY = 3         # steps between passes that even out joined bodies of liquid
 SHARE_RATE = 0.25       # most of a cell that one column gives or takes per pass
 SHARE_EPS = 0.3         # cells of height difference left alone
 FLOW_TRACE = 0.002      # recorded flow weaker than this is forgotten
-CEILING_SEARCH = 8 * N  # cells looked along under a ceiling for higher water
-SPLASH_FALL = 6         # cells water must fall before it splashes on landing
+CEILING_SEARCH = 8 * N  # cells looked along under a ceiling for higher liquid
+SPLASH_FALL = 6         # cells liquid must fall before it splashes on landing
 SPLASH_CHANCE = 0.25    # per landing cell per step
 SHADES = 16             # cells of depth over which the color goes from shallow to deep
 
 
-class Water:
-    def __init__(self, level):
-        """Fills the tiles in level.water_tiles."""
+@dataclass(frozen=True)
+class LiquidType:
+    steps_per_second: float  # simulation speed: falling liquid drops one cell per step
+    flow_reach: int          # cells: how far along it evens out in one step. Lower is thicker
+    color_shallow: tuple     # red, green, blue, opacity (0-255)
+    color_deep: tuple
+    surface_color: tuple
+    splash_colors: tuple     # of the droplets thrown up where it lands
+    glows: bool = False      # falls stay as bright and opaque as the surface, and open sides are bright too
+
+
+WATER = LiquidType(WATER_STEPS_PER_SECOND, WATER_FLOW_REACH, WATER_COLOR_SHALLOW, WATER_COLOR_DEEP,
+                   WATER_SURFACE_COLOR, ((120, 185, 230), (90, 160, 220), (190, 230, 250)))
+LAVA = LiquidType(LAVA_STEPS_PER_SECOND, LAVA_FLOW_REACH, LAVA_COLOR_SHALLOW, LAVA_COLOR_DEEP,
+                  LAVA_SURFACE_COLOR, ((255, 120, 20), (255, 190, 60), (215, 55, 15)), glows=True)
+
+
+class Liquid:
+    def __init__(self, level, kind: LiquidType, tiles):
+        """Fills `tiles`, a list of (col, row) cells."""
         self.level = level
+        self.kind = kind
+        self._shades = [tuple(round(s + (d - s) * i / (SHADES - 1)) for s, d in zip(kind.color_shallow, kind.color_deep))
+                        for i in range(SHADES)]
+        self._pouring = kind.color_shallow  # falling liquid
+        if not kind.glows:
+            self._pouring = (*kind.color_shallow[:3], kind.color_shallow[3] * 3 // 4)  # thinner
         self.width = level.cols * N
-        self.solid = bytearray()  # per water cell; the level's border keeps neighbours in range
+        self.solid = bytearray()  # per liquid cell; the level's border keeps neighbours in range
         for row in level.grid:
             self.solid += b"".join((b"\0" if tile == EMPTY else b"\1") * N for tile in row) * N
         self.amount = [0.0] * len(self.solid)
         self.active: set[int] = set()
-        self.falling: dict[int, int] = {}  # cell -> how many cells its water has fallen so far
+        self.touched: set[int] = set()  # every cell that was active this frame
+        self.falling: dict[int, int] = {}  # cell -> how many cells its liquid has fallen so far
         # cell -> amount moved x cells travelled (right is positive), fading over WATER_FLOW_SMOOTHING
         self.flow: dict[int, float] = {}
-        self.splashes: list[tuple[int, int]] = []  # world positions where water landed this frame
+        self.splashes: list[tuple[int, int]] = []  # world positions where liquid landed this frame
         self.time = 0.0
         self._pending = 0.0
         self._left_to_right = False
         self._steps = 0
         self._overlay = None
 
-        tiles = set(level.water_tiles)
+        tiles = set(tiles)
         for col, row in tiles:
             for k in self._tile_cells(col, row):
                 at_top = k // self.width == row * N and (col, row - 1) not in tiles
@@ -77,7 +106,7 @@ class Water:
 
     # -------------------------------------------------------------- simulation
     def tile_changed(self, col: int, row: int):
-        """A tile was broken or placed: let the water around it react."""
+        """A tile was broken or placed: let the liquid around it react."""
         cells = self._tile_cells(col, row)
         filled = self.level.grid[row][col] != EMPTY
         for k in cells:
@@ -89,7 +118,7 @@ class Water:
             self.active.update((k, k - 1, k + 1, k - self.width))
 
     def block_moved(self, before: pygame.Rect, now: pygame.Rect):
-        """A solid block slid sideways. Only water cells it covers completely are solid; the block
+        """A solid block slid sideways. Only liquid cells it covers completely are solid; the block
         is drawn over the ones it partly covers, so no gap shows around it."""
         old, new = self._covered(before), self._covered(now)
         for k in old - new:
@@ -102,12 +131,12 @@ class Water:
             self.active.update((k, k - 1, k + 1, k - self.width))
 
     def _covered(self, rect: pygame.Rect) -> set[int]:
-        """The water cells lying wholly inside `rect`."""
+        """The liquid cells lying wholly inside `rect`."""
         return {r * self.width + c for r in range(-(-rect.top // CELL), rect.bottom // CELL)
                 for c in range(-(-rect.left // CELL), rect.right // CELL)}
 
     def _push_up(self, k: int):
-        """Move the water in a cell that just became solid (TNT moving into a pool) to the
+        """Move the liquid in a cell that just became solid (TNT moving into a pool) to the
         first room above it. Lost if there is none."""
         rest, self.amount[k] = self.amount[k], 0.0
         top = k // self.width // N * N * self.width + k % self.width  # the tile's top cell
@@ -122,24 +151,38 @@ class Water:
     def update(self, dt: float):
         self.time += dt
         self.splashes.clear()
+        self.touched = set(self.active)
         if self.flow:
             fade = math.exp(-dt / WATER_FLOW_SMOOTHING)
             self.flow = {k: f * fade for k, f in self.flow.items() if abs(f) > FLOW_TRACE}
         if not self.active:
             self._pending = 0.0
             return
-        self._pending += dt * WATER_STEPS_PER_SECOND
+        self._pending += dt * self.kind.steps_per_second
         while self._pending >= 1 and self.active:
             # A step over budget uses up the time of several, so a flood slows down
             # instead of dragging the frame rate down with it
             self._pending -= max(1.0, len(self.active) / WATER_CELL_BUDGET)
             self._step()
+            self.touched |= self.active
+
+    def remove(self, k: int):
+        """Empty a cell, and let the liquid around it react."""
+        self.amount[k] = 0.0
+        self.active.update((k, k - 1, k + 1, k - self.width))
+
+    def remove_tile(self, col: int, row: int):
+        for k in self._tile_cells(col, row):
+            self.remove(k)
+
+    def tile_of(self, k: int) -> tuple[int, int]:
+        return k % self.width // N, k // self.width // N
 
     def _step(self):
         amount, solid, width, flow = self.amount, self.solid, self.width, self.flow
         falling, still_falling = self.falling, {}
-        evaporate = WATER_EVAPORATE / WATER_STEPS_PER_SECOND
-        reach = random.randint(1, WATER_FLOW_REACH)
+        evaporate = WATER_EVAPORATE / self.kind.steps_per_second
+        reach = random.randint(1, self.kind.flow_reach)
         # Bottom row first, so a falling column moves as one. Sweeping each row the other way
         # every step keeps the flow from favoring a side.
         self._left_to_right = not self._left_to_right
@@ -205,7 +248,7 @@ class Water:
                     self.active.add(above)
 
     def _share_levels(self, seeds: list[int]) -> set[int]:
-        """Move a little water from the highest surfaces to the lowest in each body of joined
+        """Move a little liquid from the highest surfaces to the lowest in each body of joined
         full cells that includes any of `seeds`. Returns the cells that changed."""
         amount, solid, width, falling = self.amount, self.solid, self.width, self.falling
         changed, seen = set(), set()
@@ -245,9 +288,9 @@ class Water:
         return changed
 
     def _record_shared(self, body: list[int], transfers: list[tuple[int, int, float]]):
-        """Credit the flow of water that _share_levels moved straight from one column to another.
+        """Credit the flow of liquid that _share_levels moved straight from one column to another.
         Really it would have passed through every column between, so spread it over their cells:
-        a pool draining through an underwater hole then runs fast in the hole, where it's narrow."""
+        a pool draining through a submerged hole then runs fast in the hole, where it's narrow."""
         steps = {}  # column -> change in the flow passing through, going right
         for start, end, moved in transfers:
             low, high, signed = (start, end, moved) if start < end else (end, start, -moved)
@@ -264,9 +307,9 @@ class Water:
                 self.flow[k] = self.flow.get(k, 0.0) + passing / len(cells)
 
     def _reach(self, k: int, step: int, distance: int) -> int:
-        """The cell up to `distance` away along the row that water in `k` evens out with. It
-        goes through water, but no further than the first dry cell, drop or wall, so a
-        spreading edge moves one cell per step while the water behind it levels quickly."""
+        """The cell up to `distance` away along the row that liquid in `k` evens out with. It
+        goes through liquid, but no further than the first dry cell, drop or wall, so a
+        spreading edge moves one cell per step while the liquid behind it levels quickly."""
         amount, solid, width = self.amount, self.solid, self.width
         n = k
         for _ in range(distance):
@@ -279,10 +322,10 @@ class Water:
 
     # ----------------------------------------------------------------- sensing
     def sense(self, rect: pygame.Rect) -> tuple[float, float]:
-        """The water a body is standing in: (px of water above its feet, sideways speed in px/s).
+        """The liquid a body is standing in: (px of liquid above its feet, sideways speed in px/s).
 
         Depth is measured up from the bottom of `rect` to the first gap and averaged over its
-        width. Water that's falling past doesn't count."""
+        width. Liquid that's falling past doesn't count."""
         amount, width = self.amount, self.width
         first, last = rect.left // CELL, (rect.right - 1) // CELL
         bottom_row, top_row = (rect.bottom - 1) // CELL, rect.top // CELL
@@ -290,7 +333,7 @@ class Water:
             return 0.0, 0.0
         depth = volume = moving = 0.0
         for c in range(first, last + 1):
-            surface = rect.bottom  # y of the top of the water in this column
+            surface = rect.bottom  # y of the top of the liquid in this column
             for r in range(bottom_row, top_row - 1, -1):
                 k = r * width + c
                 a = amount[k]
@@ -307,9 +350,19 @@ class Water:
             return 0.0, 0.0
         return depth / (last - first + 1), moving / volume * CELL / WATER_FLOW_SMOOTHING
 
+    def burns(self, rect: pygame.Rect) -> bool:
+        """True if `rect` is in any cell at least LAVA_BURN_MIN full, down to the liquid's surface.
+        Unlike in sense(), falling liquid counts."""
+        for r in range(max(0, rect.top // CELL), min(len(self.amount) // self.width, (rect.bottom - 1) // CELL + 1)):
+            for c in range(max(0, rect.left // CELL), min(self.width, (rect.right - 1) // CELL + 1)):
+                a = self.amount[r * self.width + c]
+                if a >= LAVA_BURN_MIN and rect.bottom > (r + 1 - a) * CELL:
+                    return True
+        return False
+
     # ----------------------------------------------------------------- drawing
     def draw(self, surface: pygame.Surface, offset: pygame.Vector2):
-        """Draw the water on screen, over whatever is in it."""
+        """Draw the liquid on screen, over whatever is in it."""
         amount, solid, width = self.amount, self.solid, self.width
         ox, oy = int(offset.x), int(offset.y)
         c0, c1 = max(1, ox // CELL), min(width - 1, (ox + surface.get_width()) // CELL + 1)
@@ -318,22 +371,24 @@ class Water:
         if self._overlay is None or self._overlay.get_size() != surface.get_size():
             self._overlay = pygame.Surface(surface.get_size(), pygame.SRCALPHA)
         overlay = self._overlay
-        drawn = None  # screen area with water in it
+        drawn = None  # screen area with liquid in it
 
-        depth = {}  # column -> cells of water above, for the row being drawn
+        depth = {}  # column -> cells of liquid above, for the row being drawn
         for r in range(max(1, r0 - SHADES), r1):  # start above the screen to know how deep its top row is
             first = r * width
             row = amount[first + c0:first + c1]
             if not depth and not any(row):
                 continue
             y = r * CELL - oy
+            if self.kind.glows and depth:
+                self._limit_depth(depth, first - width)
             above, depth = depth, {}
             run = None  # (first column, end column, color) of full cells drawn as one rectangle
             for c, a in enumerate(row, c0):
                 k = first + c
                 gap = a < VISIBLE
                 if gap and (c not in above or solid[k] or solid[k + width] or amount[k + width] < VISIBLE):
-                    continue  # dry, and not just a one-cell break in falling water
+                    continue  # dry, and not just a one-cell break in falling liquid
                 d = above.get(c, -1) + 1
                 if d == 0 and a >= PRESSED and solid[k - width]:
                     d = self._depth_under_ceiling(k, c, above)
@@ -343,9 +398,9 @@ class Water:
                 x = c * CELL - ox
                 dry_below = not solid[k + width] and amount[k + width] < VISIBLE
                 if gap or dry_below or self.falling.get(k, 0) > 2:
-                    overlay.fill(_POURING, (x, y, CELL, CELL))
+                    overlay.fill(self._pouring, (x, y, CELL, CELL))
                 elif d > 0:
-                    color = _SHADE[min(d, SHADES - 1)]
+                    color = self._shades[min(d, SHADES - 1)]
                     if run and run[1] == c and run[2] == color:
                         run = (run[0], c + 1, color)
                     else:
@@ -366,8 +421,22 @@ class Water:
             surface.blit(overlay, drawn, drawn)
             overlay.fill((0, 0, 0, 0), drawn)  # ready for the next frame
 
+    def _limit_depth(self, depth: dict, first: int):
+        """Make each cell of a row at most one deeper than the cells beside it, counting open air as
+        the surface. Depth then grows inward from every open side, so a fall isn't dark all the way
+        down, nor is the pool under it. `depth` is by column; `first` is the row's first cell."""
+        columns = sorted(depth)
+        for step, order in ((-1, columns), (1, columns[::-1])):
+            for c in order:
+                beside = depth.get(c + step)
+                if beside is None:
+                    if self.solid[first + c + step]:
+                        continue
+                    beside = -1
+                depth[c] = min(depth[c], beside + 1)
+
     def _depth_under_ceiling(self, k: int, c: int, above: dict) -> int:
-        """Depth for a cell right under solid tiles: that of the nearest open water along its
+        """Depth for a cell right under solid tiles: that of the nearest open liquid along its
         row, if that stands higher than the ceiling. 0 if not."""
         for step in (-1, 1):
             for i in range(1, CEILING_SEARCH + 1):
@@ -381,9 +450,9 @@ class Water:
         return 0
 
     def _cover_edges(self, overlay, drawn: pygame.Rect, ox: int, oy: int):
-        """Carry the water up to the terrain itself. Tile art has a dark rim along open faces and
-        rounds off corners that stick out, which both look like a gap next to water. This repeats
-        the water beside them over the rim and into the corner. Grass has no rim, so it's left alone."""
+        """Carry the liquid up to the terrain itself. Tile art has a dark rim along open faces and
+        rounds off corners that stick out, which both look like a gap next to liquid. This repeats
+        the liquid beside them over the rim and into the corner. Grass has no rim, so it's left alone."""
         level = self.level
 
         def solid(c, r):  # as in the tile art, tiles keep their edges beside TNT
@@ -424,7 +493,7 @@ class Water:
 
     @staticmethod
     def _repeat(overlay, area: pygame.Rect, dx: int, dy: int):
-        """Copy the strip of water next to `area`, on its (dx, dy) side, into it."""
+        """Copy the strip of liquid next to `area`, on its (dx, dy) side, into it."""
         overlay.blit(overlay, area, area.move(dx * TILE_OUTLINE, dy * TILE_OUTLINE), pygame.BLEND_RGBA_MAX)
 
     def _fill_corner(self, overlay, col, row, dx, dy, left, top, cuts):
@@ -443,7 +512,7 @@ class Water:
         beside = left - 1 if dx < 0 else left + TILE
         if not 0 <= beside < overlay.get_width():
             return
-        if dy > 0 and not self._tnt_in(col, row + 1):  # water falling past a bottom corner doesn't cling to it
+        if dy > 0 and not self._tnt_in(col, row + 1):  # liquid falling past a bottom corner doesn't cling to it
             under = (row + 1) * N * self.width + col * N + (0 if dx < 0 else N - 1)
             if self.amount[under] < VISIBLE:
                 return
@@ -484,8 +553,25 @@ class Water:
             tops.append(round(min(top, bottom - 1)))
         left, right = tops
         end = x + CELL - 1
-        pygame.draw.polygon(overlay, _SHADE[0], ((x, left), (end, right), (end, bottom - 1), (x, bottom - 1)))
-        pygame.draw.line(overlay, WATER_SURFACE_COLOR, (x, left), (end, right), 2)
+        pygame.draw.polygon(overlay, self._shades[0], ((x, left), (end, right), (end, bottom - 1), (x, bottom - 1)))
+        pygame.draw.line(overlay, self.kind.surface_color, (x, left), (end, right), 2)
+
+
+def contacts(water: Liquid, lava: Liquid) -> list[tuple[int, int]]:
+    """(water cell, lava cell) for each place the two touch or overlap, near anything that just
+    moved. One lying on top of the other touches it only once the lower cell is full: until then
+    there's a gap, and it drops in."""
+    wet, hot, width = water.amount, lava.amount, water.width
+    pairs = set()
+    for k in water.touched | lava.touched:
+        for a, b, mine_is_water in ((wet, hot, True), (hot, wet, False)):
+            if a[k] <= 0:
+                continue
+            for n in (k, k - 1, k + 1, k - width, k + width):
+                if b[n] <= 0 or (n == k - width and a[k] < FULL) or (n == k + width and b[n] < FULL):
+                    continue
+                pairs.add((k, n) if mine_is_water else (n, k))
+    return sorted(pairs)
 
 
 @functools.cache
@@ -494,8 +580,3 @@ def _corner_cuts(radius: int, rim: int) -> tuple[int, ...]:
     tile's outline as open too (matches TileArt._solid)."""
     return tuple(sum(math.hypot(x + 0.5 - radius, y + 0.5 - radius) > radius - rim for x in range(radius))
                  for y in range(radius))
-
-
-_POURING = (*WATER_COLOR_SHALLOW[:3], WATER_COLOR_SHALLOW[3] * 3 // 4)  # falling water: thinner
-_SHADE = [tuple(round(s + (d - s) * i / (SHADES - 1)) for s, d in zip(WATER_COLOR_SHALLOW, WATER_COLOR_DEEP))
-          for i in range(SHADES)]

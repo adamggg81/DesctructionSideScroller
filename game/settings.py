@@ -215,6 +215,25 @@ WATER_COLOR_SHALLOW = (70, 150, 215, 135)  # red, green, blue, opacity (0-255)
 WATER_COLOR_DEEP = (22, 62, 135, 185)
 WATER_SURFACE_COLOR = (175, 225, 250, 210)
 
+# ---------------------------------------------------------------------- lava
+# Lava uses the same simulation as water. Only what's here differs; the rest of the WATER_* values apply to both
+LAVA_POOLS = 6                  # pools dug into cave floors per level (fewer if they don't fit), more of them deeper down
+LAVA_POOL_WIDTH = (3, 5)        # tiles, narrowest and widest. A running jump clears 5, but only just
+LAVA_POOL_DEPTH = (2, 3)        # tiles, shallowest and deepest
+LAVA_POOL_SPACING = 6           # tiles kept between a lava pool and any other pool, water or lava
+LAVA_SAFE_RADIUS = 12           # tiles around the player's start kept free of lava
+LAVA_STEPS_PER_SECOND = 15      # falling lava drops one cell per step (15 = 120 px/s)
+LAVA_FLOW_REACH = 4             # cells: how far along lava evens out in one step. Lower is thicker
+LAVA_COLOR_SHALLOW = (250, 125, 25, 235)  # red, green, blue, opacity (0-255)
+LAVA_COLOR_DEEP = (165, 30, 10, 250)
+LAVA_SURFACE_COLOR = (255, 225, 110, 255)
+LAVA_DAMAGE = SPIKE_DAMAGE      # to the player or an enemy, per touch
+LAVA_KNOCK_UP = launch_speed(1.5)  # upward speed, rising 1.5 tiles, given to a player it burns
+LAVA_ENEMY_COOLDOWN = 1.0       # s before lava can hurt the same enemy again (the player uses INVULNERABLE_TIME)
+LAVA_BURN_MIN = 0.4             # how full (0-1) a lava cell must be to hurt. Above WATER_THIN, so drying films are safe
+LAVA_STONE_MIN = 0.25           # how full both must be to make stone where lava meets water. Less than that just
+                                # fizzles away, so a trickle doesn't turn into whole tiles
+
 # ---------------------------------------------------------------------- ladders
 LADDER_START_COUNT = 5       # ladders in the inventory at the start of each level
 LADDER_HEIGHT = 8            # tiles, from the player's head row up (shorter if it meets terrain)

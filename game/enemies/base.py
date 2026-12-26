@@ -100,6 +100,7 @@ class Enemy(PhysicsBody):
         self.hurt_timer = 0.0   # brief white flash after taking damage
         self.was_hurt = False   # took damage this frame (for its sound); the game clears it
         self.spike_cooldown = 0.0  # > 0 while spikes can't hurt it again
+        self.lava_cooldown = 0.0   # > 0 while lava can't hurt it again
         self.prev_rect = self.rect.copy()  # where it was last frame: which side it touched a spike from
         self.projectiles = []   # things it fired this frame; the game collects them after update()
         self.digs = []          # cells it dug out this frame; the game breaks them after update()
@@ -127,6 +128,7 @@ class Enemy(PhysicsBody):
         self.prev_rect = self.rect.copy()
         self.hurt_timer = max(0.0, self.hurt_timer - dt)
         self.spike_cooldown = max(0.0, self.spike_cooldown - dt)
+        self.lava_cooldown = max(0.0, self.lava_cooldown - dt)
         self.think(dt, level, player)
         self.move(dt, level, blockers)
 

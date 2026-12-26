@@ -1,4 +1,4 @@
-"""Short-lived visuals: debris, metal sparks, explosions and water splashes."""
+"""Short-lived visuals: debris, metal sparks, explosions and splashes."""
 
 import random
 
@@ -47,12 +47,20 @@ class Effects:
             gray = random.randint(60, 100)
             self.particles.append(Particle(center, vel, random.uniform(0.5, 0.9), (gray, gray, gray), random.randint(6, 10)))
 
-    def splash(self, point):
-        """A few droplets hopping up where falling water lands."""
+    def splash(self, point, colors):
+        """A few droplets hopping up where falling water or lava lands."""
         for _ in range(2):
             vel = pygame.Vector2(random.uniform(-90, 90), random.uniform(-190, -60))
-            color = random.choice(((120, 185, 230), (90, 160, 220), (190, 230, 250)))
+            color = random.choice(colors)
             self.particles.append(Particle(point, vel, random.uniform(0.2, 0.45), color, random.randint(2, 4)))
+
+    def steam(self, center):
+        """Pale puffs drifting up where lava cools to stone."""
+        for _ in range(5):
+            gray = random.randint(170, 225)
+            pos = center + pygame.Vector2(random.uniform(-14, 14), -TILE / 2 - 2)
+            vel = pygame.Vector2(random.uniform(-30, 30), random.uniform(-170, -80))
+            self.particles.append(Particle(pos, vel, random.uniform(0.3, 0.6), (gray, gray, gray), random.randint(3, 6)))
 
     def update(self, dt, level):
         for p in self.particles:

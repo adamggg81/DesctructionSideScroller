@@ -47,8 +47,9 @@ Small hand-made levels for playtesting specific situations, defined as ASCII map
 10. `mole_dig`: moles tunneling through the rock under you, around metal and TNT and through stone. The number keys only go up to 9, so load it with `--test mole_dig`.
 11. `crawl`: a 1-tile tunnel, TNT under a ceiling spike, a ledge to crawl off, a flooded passage, and a tunnel with a pit in its floor. Load it with `--test crawl`.
 12. `frog`: frogs over steps, behind a 4-tile wall, beyond a 1-tile tunnel, in a pool and past a spike pit. Load it with `--test frog`.
+13. `lava`: a lava pool to drain, water to drop into lava, lava to drop into water, the two side by side, and enemies beyond a lava pool. Load it with `--test lava`.
 
-The map legend is at the top of `game/test_levels.py`: one character per tile (`.` open, `#` dirt, `S` stone, `M` metal, `T` TNT, `^`/`v` floor/ceiling spikes, `P` player, `E` exit door, `Z` zombie, `K` skeleton, `F` frog, `B` bat, `D` mole, `~` water). Maps get a metal border and are padded to at least a screen. Test levels place only what their map shows: no random enemies, ceiling spikes or TNT. To add one, append it to `LEVELS`; it gets the next number key (after the 9th, load it by name).
+The map legend is at the top of `game/test_levels.py`: one character per tile (`.` open, `#` dirt, `S` stone, `M` metal, `T` TNT, `^`/`v` floor/ceiling spikes, `P` player, `E` exit door, `Z` zombie, `K` skeleton, `F` frog, `B` bat, `D` mole, `~` water, `L` lava). Maps get a metal border and are padded to at least a screen. Test levels place only what their map shows: no random enemies, ceiling spikes or TNT. To add one, append it to `LEVELS`; it gets the next number key (after the 9th, load it by name).
 
 ## Winning
 
@@ -93,8 +94,17 @@ For debugging, the HUD shows the door's tile position (its top-left cell) and ho
 - **Swimming:** in water at least 32px deep (`SWIM_MIN_DEPTH`, half your height), each press of **Space** is a stroke that lifts you about 1.25 tiles (`SWIM_STROKE_SPEED`), and you sink slowly between strokes. With your head above water a press is a full jump, so you can leap out. The cat does a breaststroke with each press and treads water in between. Let go of **A / D** and you coast to a stop in about half a second (`SWIM_DRAG`).
 - In water, gravity is weaker (`WATER_GRAVITY`) and nothing sinks faster than 150 px/s (`WATER_SINK_SPEED`), so jumps from deep water go higher and falls into it are cushioned. This applies to you and to walking enemies; bodies, TNT and spikes still fall normally.
 - With the grid on (**G**), everything with water at its feet shows the depth, the current's speed (negative is left) and an arrow for the push.
-- `game/water.py` simulates 8px cells that each hold an amount of water. Still water isn't simulated, so it costs nothing until a tile next to it changes. A very large flood slows down rather than lowering the frame rate (`WATER_CELL_BUDGET`).
+- `game/liquid.py` simulates 8px cells that each hold an amount of water. Still water isn't simulated, so it costs nothing until a tile next to it changes. A very large flood slows down rather than lowering the frame rate (`WATER_CELL_BUDGET`).
 - Tuning: the `WATER_*` values in `game/settings.py`.
+
+## Lava
+
+- Up to 6 pools (`LAVA_POOLS`), each 3-5 tiles wide and 2-3 deep, more of them deeper down. A running jump clears even the widest, just.
+- It flows and settles like water, but falls 4 times slower and spreads more thickly. You can swim in it, and it carries you along, just like water.
+- Touching it costs 1 heart (`LAVA_DAMAGE`) and throws you upward; you can be hurt again once you stop flashing. It hurts every kind of enemy too, and a body it leaves still explodes, which can blow the pool open. Falling lava burns as well; thin films don't.
+- Where lava meets water, the lava's tile turns to ordinary breakable stone, so the two never mix. Trickles just fizzle away (`LAVA_STONE_MIN`), and stone never forms on you, enemies, bodies, spikes, ladders, moving TNT or the exit door.
+- Bats keep out of it, and frogs won't hop into it while idle. Zombies and frogs that are chasing you don't look where they're going. Skeletons stop at the edge unless you corner them.
+- It runs on the same simulation as water (`LAVA` in `game/liquid.py`). Tuning: the `LAVA_*` values in `game/settings.py`.
 
 ## Music
 
