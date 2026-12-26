@@ -86,6 +86,7 @@ class Frog(Enemy):
                 # Straight at the player, ledges or not
                 height = FROG_WATER_HOP_HEIGHT if self.wading.in_water else FROG_HOP_HEIGHT
                 self.hop(height, FROG_HOP_SPEED_X)
+                self.noise = "croak"  # the game skips some when lots of frogs are hopping
 
         if self.scooting:
             self.vel.x = self.facing * FROG_SCOOT_SPEED if abs(dx) > 4 else 0.0

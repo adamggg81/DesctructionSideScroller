@@ -103,6 +103,7 @@ FROG_WATER_HOP_HEIGHT = 6    # tiles, when it takes off in water. Water's weaker
 FROG_SCOOT_SPEED = 60.0      # px/s shuffling along under a ceiling too low to hop
 FROG_MEMORY = 1.5            # seconds it keeps chasing after the player gets out of range (ENEMY_NOTICE_RANGE_*)
 FROG_FRICTION = 2000.0       # px/s^2: how quickly it stops when it lands
+FROG_CROAK_GAP = 0.3         # s after one frog croaks before any frog can again, so a crowd doesn't get noisy
 FROG_IDLE_HOP_HEIGHT = 0.5   # tiles: the small hops it makes when it isn't chasing
 FROG_IDLE_HOP_SPEED_X = 90.0
 FROG_IDLE_TIME = (1.0, 3.5)  # s between those, shortest and longest

@@ -209,6 +209,22 @@ def bat(rng: random.Random) -> list[float]:
     return _lowpass(out, lambda i: 4500)
 
 
+def croak(rng: random.Random) -> list[float]:
+    """A frog's "rib-bit": two short throaty buzzes, the second higher and bending up."""
+    pitch = rng.uniform(0.9, 1.12)
+    out = []
+    #  seconds, buzz Hz start/end, throat resonance Hz start/end, loudness
+    for length, f0, f1, r0, r1, loud in ((0.10, 105, 90, 520, 640, 0.75), (0.13, 120, 175, 700, 1250, 1.0)):
+        n = int(length * RATE)
+        buzz = _sweep(n, f0 * pitch, f1 * pitch, lambda p: 1 - 2 * p)
+        throat = _bandpass(buzz, lambda i: pitch * (r0 + (r1 - r0) * i / n), q=4)
+        env = _env(n, 0.012, 1.2)
+        # A fast flutter in loudness gives it the croaky rattle
+        out += [loud * env[i] * (0.65 + 0.35 * math.sin(2 * math.pi * 42 * i / RATE)) * throat[i] for i in range(n)]
+        out += [0.0] * int(0.025 * RATE)
+    return _lowpass(out, lambda i: 3500)
+
+
 # (builder, loudness): loudness balances the effects against each other
 EFFECTS = {
     "strike": (strike, 0.45),
@@ -219,6 +235,7 @@ EFFECTS = {
     "enemy_hurt": (enemy_hurt, 0.5),
     "fuse": (fuse, 0.4),
     "bat": (bat, 0.3),
+    "croak": (croak, 0.4),
 }
 
 

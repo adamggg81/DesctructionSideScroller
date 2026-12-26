@@ -15,7 +15,7 @@ from .level import DIRT, EMPTY, STONE, TILE_TYPES, TNT, Level
 from .player import DIRECTIONS, Player
 from .settings import (
     ARROW_DAMAGE, BAT_ROOM_CHANCE, CORPSE_BLAST_DAMAGE, CORPSE_BLAST_KNOCKBACK, CORPSE_BLAST_RADIUS, EXIT_COLOR, FPS,
-    FROG_ROOM_CHANCE, FROG_WATER_ROOM_CHANCE, FROG_WATER_ROOM_RANGE, LADDER_START_COUNT, MAX_DT,
+    FROG_CROAK_GAP, FROG_ROOM_CHANCE, FROG_WATER_ROOM_CHANCE, FROG_WATER_ROOM_RANGE, LADDER_START_COUNT, MAX_DT,
     MOLE_ROCK_RADIUS, MOLE_SAFE_RADIUS, MOLE_SPACING, MOLES, PLAYER_MAX_HEALTH,
     SCREEN_HEIGHT, SCREEN_WIDTH, SKELETON_ROOM_CHANCE, SPIKE_CEILING_RUNS, SPIKE_DAMAGE, SPIKE_ENEMY_COOLDOWN,
     SPIKE_SAFE_RADIUS, STOMP_TOLERANCE, STRIKE_COOLDOWN, STRIKE_KNOCKBACK, ARROW_KNOCKBACK, TEXT_COLOR, TILE, TITLE, ZOMBIE_ROOM_CHANCE,
@@ -63,6 +63,7 @@ class Game:
         self.camera.snap_to(self.player.rect)
         self.effects = Effects()
         self.strike_cooldown = 0.0
+        self.croak_cooldown = 0.0  # > 0 while every frog keeps quiet
         self.tiles_destroyed = 0
         self.enemies_defeated = 0
         self.enemies: list[Enemy] = self.spawn_enemies()
@@ -242,10 +243,16 @@ class Game:
         # Enemies block each other. The rects are live, so each enemy sees where the ones
         # before it have already moved this frame.
         blockers = [e.rect for e in self.enemies if e.alive]
+        self.croak_cooldown = max(0.0, self.croak_cooldown - dt)
         for enemy in self.enemies:
             enemy.update(dt, self.level, self.player, blockers)
             if enemy.projectiles:
                 self.play_sound("arrow", enemy.rect.center)
+            if enemy.noise == "croak":
+                if self.croak_cooldown > 0:
+                    enemy.noise = None  # another frog just croaked
+                else:
+                    self.croak_cooldown = FROG_CROAK_GAP
             if enemy.noise:
                 self.play_sound(enemy.noise, enemy.rect.center)
                 enemy.noise = None
