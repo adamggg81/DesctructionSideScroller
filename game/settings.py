@@ -95,6 +95,21 @@ ARROW_DAMAGE = 1               # to the player or a zombie
 ARROW_HEIGHT = 56              # px above the skeleton's feet: hits a standing player, clears a crouching one
 ARROW_KNOCKBACK = 150.0  # sideways speed an arrow adds to the enemies it hits (up/down hits add none)
 
+# Frog: chases like a zombie, but only moves by hopping
+FROG_HOP_HEIGHT = 3          # tiles: climbs ledges this high, about the same as the player
+FROG_HOP_SPEED_X = 200.0     # px/s sideways in the air: about 4 tiles a hop. It can't steer once it has jumped
+FROG_REST_TIME = 0.75         # s it sits between hops while chasing: your chance to hit it
+FROG_WATER_HOP_HEIGHT = 6    # tiles, when it takes off in water. Water's weaker gravity adds a bit more from deep down
+FROG_SCOOT_SPEED = 60.0      # px/s shuffling along under a ceiling too low to hop
+FROG_MEMORY = 1.5            # seconds it keeps chasing after the player gets out of range (ENEMY_NOTICE_RANGE_*)
+FROG_FRICTION = 2000.0       # px/s^2: how quickly it stops when it lands
+FROG_IDLE_HOP_HEIGHT = 0.5   # tiles: the small hops it makes when it isn't chasing
+FROG_IDLE_HOP_SPEED_X = 90.0
+FROG_IDLE_TIME = (1.0, 3.5)  # s between those, shortest and longest
+FROG_ROOM_CHANCE = 0.4       # chance each cave room (except the start) gets a frog...
+FROG_WATER_ROOM_CHANCE = 0.85  # ...or this, if there's a pool nearby
+FROG_WATER_ROOM_RANGE = 6    # tiles from the middle of the room to either side that count as nearby
+
 # Bat
 BAT_SPEED = 100.0            # px/s flying; slower than the player's RUN_SPEED (220), so it can be outrun
 BAT_ACCEL = 500.0            # px/s^2: lower makes wider, swoopier turns
@@ -120,7 +135,7 @@ MOLE_SPEED = 80.0            # px/s through open tunnel
 MOLE_DIG_TIME_DIRT = 0.35    # s to dig out one dirt tile, before it moves in
 MOLE_DIG_TIME_STONE = 0.9    # same for stone. It can't dig metal or TNT
 MOLE_TURN_CHANCE = 0.25      # chance at each tile that a wandering mole turns instead of going straight on
-MOLE_BORED_TIME = 8.0        # s awake without digging anything before a wandering mole sets off for fresh rock,
+MOLE_BORED_TIME = 3.0        # s awake without digging anything before a wandering mole sets off for fresh rock,
                              # through open caves if need be
 MOLE_ACTIVE_RANGE = 20       # tiles: farther from you than this it sleeps, so it can't hollow out the level unseen
 MOLE_CHASE_IN_TUNNELS = True  # it only starts chasing while you're in a tile a mole dug (any mole). False: anywhere

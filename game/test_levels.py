@@ -11,7 +11,7 @@ around every map, so it doesn't need its own.
     T  TNT block          ^  floor spike  v  ceiling spike (needs solid above)
     P  player: the cell the feet are in (the head is the open cell above it)
     E  exit door: its bottom-left cell (the door is 2 wide, 3 tall, all open)
-    Z  zombie, K  skeleton: the cell the feet are in, like P
+    Z  zombie, K  skeleton, F  frog: the cell the feet are in, like P
     B  bat: the cell it hangs in, right under a solid tile
     D  mole (digger): the cell it starts in, usually sealed inside rock
     ~  water: an open cell filled with it (it runs off if nothing holds it in)
@@ -26,7 +26,7 @@ from .settings import SCREEN_TILES_H, SCREEN_TILES_W
 from .tiles import DIRT, EMPTY, METAL, STONE, TNT
 
 TERRAIN = {".": EMPTY, "#": DIRT, "S": STONE, "M": METAL, "T": TNT, "~": EMPTY}
-MARKERS = "PEZKBDv^"  # all sit in open cells
+MARKERS = "PEZKFBDv^"  # all sit in open cells
 
 
 @dataclass
@@ -218,6 +218,21 @@ TestLevel("crazy_tnt", "Bat behind a wall: it has to fly down and under the wall
         "############################################################",
         "############################################################",
         "############################################################",
+    ]),
+    TestLevel("frog", "Frogs: over steps, behind a 3-tile wall (too high for them), beyond a 1-tile tunnel, in a pool "
+                      "(it leaps far higher from water), and past a spike pit.", [
+        "............................#######.......................................",
+        "............................#######.......................................",
+        "............................#######.......................................",
+        "............................#######.......................................",
+        "............................#######.......................................",
+        "....................#.......#######.......................................",
+        "..........####......#.......#######.......................................",
+        "..P.....######...F..#...F.............F.....................F.........E...",
+        "###########################################~~~~~######^^^#################",
+        "###########################################~~F~~##########################",
+        "###########################################~~~~~##########################",
+        "##########################################################################",
     ]),
 ]
 

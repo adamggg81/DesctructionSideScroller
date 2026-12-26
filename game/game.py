@@ -10,11 +10,12 @@ from .exit_door import ExitDoor
 from .ladder import Ladder
 from .music import Music
 from .sfx import Sfx
-from .enemies import Arrow, Bat, Corpse, Enemy, Mole, Skeleton, Zombie
+from .enemies import Arrow, Bat, Corpse, Enemy, Frog, Mole, Skeleton, Zombie
 from .level import DIRT, EMPTY, STONE, TILE_TYPES, TNT, Level
 from .player import DIRECTIONS, Player
 from .settings import (
-    ARROW_DAMAGE, BAT_ROOM_CHANCE, CORPSE_BLAST_DAMAGE, CORPSE_BLAST_KNOCKBACK, CORPSE_BLAST_RADIUS, EXIT_COLOR, FPS, LADDER_START_COUNT, MAX_DT,
+    ARROW_DAMAGE, BAT_ROOM_CHANCE, CORPSE_BLAST_DAMAGE, CORPSE_BLAST_KNOCKBACK, CORPSE_BLAST_RADIUS, EXIT_COLOR, FPS,
+    FROG_ROOM_CHANCE, FROG_WATER_ROOM_CHANCE, FROG_WATER_ROOM_RANGE, LADDER_START_COUNT, MAX_DT,
     MOLE_ROCK_RADIUS, MOLE_SAFE_RADIUS, MOLE_SPACING, MOLES, PLAYER_MAX_HEALTH,
     SCREEN_HEIGHT, SCREEN_WIDTH, SKELETON_ROOM_CHANCE, SPIKE_CEILING_RUNS, SPIKE_DAMAGE, SPIKE_ENEMY_COOLDOWN,
     SPIKE_SAFE_RADIUS, STOMP_TOLERANCE, STRIKE_COOLDOWN, STRIKE_KNOCKBACK, ARROW_KNOCKBACK, TEXT_COLOR, TILE, TITLE, ZOMBIE_ROOM_CHANCE,
@@ -72,10 +73,10 @@ class Game:
         self.arrows: list[Arrow] = []
 
     def spawn_enemies(self) -> list[Enemy]:
-        """Put zombies and skeletons on the floors of cave rooms, and bats on their ceilings,
+        """Put zombies, skeletons and frogs on the floors of cave rooms, bats on their ceilings,
         and moles inside the rock, all away from the player's start.
 
-        Each is rolled separately, so a room can have a zombie, a skeleton, both or neither.
+        Each is rolled separately, so a room can have any mix of them, or none.
         """
         if self.level.enemy_spawns is not None:  # a test level places its own
             self.level.mole_tunnels.update(  # except one placed in the open
@@ -91,6 +92,7 @@ class Game:
                     col = rng.choice(spots)
                     spots.remove(col)
                     enemies.append(kind(pygame.Vector2(col * TILE, (floor - 2) * TILE)))
+        enemies += self.spawn_frogs([e.rect for e in enemies])
         enemies += self.spawn_bats()
         enemies += self.spawn_moles()
         return enemies
@@ -104,8 +106,24 @@ class Game:
             return Bat(cell)
         if letter == "D":
             return Mole(cell)
-        kind = {"Z": Zombie, "K": Skeleton}[letter]
+        kind = {"Z": Zombie, "K": Skeleton, "F": Frog}[letter]
         return kind(pygame.Vector2(col * TILE, (row + 1 - kind.HEIGHT_TILES) * TILE))
+
+    def spawn_frogs(self, taken: list[pygame.Rect]) -> list[Frog]:
+        """Put a frog on the floor of some cave rooms, more often in ones with a pool, and
+        clear of the enemies already there (`taken`)."""
+        rng = random.Random(self.level.seed + 4)  # its own stream, so other enemies don't shift
+        frogs = []
+        for x, floor in self.level.rooms[1:]:
+            has_pool = any(abs(col - x) <= FROG_WATER_ROOM_RANGE and row == floor
+                           for col, row in self.level.water_tiles)
+            if rng.random() >= (FROG_WATER_ROOM_CHANCE if has_pool else FROG_ROOM_CHANCE):
+                continue
+            spots = [c for c in range(x - 4, x + 5) if self.level.can_stand(c, floor)
+                     and self.level.cell_rect(c, floor - 1).collidelist(taken) == -1]
+            if spots:
+                frogs.append(Frog(pygame.Vector2(rng.choice(spots) * TILE, (floor - 1) * TILE)))
+        return frogs
 
     def spawn_bats(self) -> list[Bat]:
         """Hang a bat from the ceiling of some cave rooms, away from the player's start."""
