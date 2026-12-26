@@ -96,9 +96,9 @@ ARROW_HEIGHT = 56              # px above the skeleton's feet: hits a standing p
 ARROW_KNOCKBACK = 150.0  # sideways speed an arrow adds to the enemies it hits (up/down hits add none)
 
 # Frog: chases like a zombie, but only moves by hopping
-FROG_HOP_HEIGHT = 3          # tiles: climbs ledges this high, about the same as the player
-FROG_HOP_SPEED_X = 200.0     # px/s sideways in the air: about 4 tiles a hop. It can't steer once it has jumped
-FROG_REST_TIME = 0.75         # s it sits between hops while chasing: your chance to hit it
+FROG_HOP_HEIGHT = 3          # tiles: climbs ledges this high, one more than the player can jump
+FROG_HOP_SPEED_X = 200.0     # px/s sideways in the air: nearly 5 tiles a hop. It can't steer once it has jumped
+FROG_REST_TIME = 0.75        # s it sits between hops while chasing: your chance to hit it
 FROG_WATER_HOP_HEIGHT = 6    # tiles, when it takes off in water. Water's weaker gravity adds a bit more from deep down
 FROG_SCOOT_SPEED = 60.0      # px/s shuffling along under a ceiling too low to hop
 FROG_MEMORY = 1.5            # seconds it keeps chasing after the player gets out of range (ENEMY_NOTICE_RANGE_*)
