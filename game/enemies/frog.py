@@ -1,4 +1,5 @@
-"""Frog: chases like a zombie, but gets around only by hopping, and leaps far higher out of water."""
+"""Frog: chases like a zombie, but gets around only by hopping, and leaps far higher out of water.
+Its spiked helmet hurts anyone who stomps on it, and breaks the first tile it bumps overhead on each hop."""
 
 import random
 
@@ -14,6 +15,9 @@ from .base import Enemy, approach
 SKIN = (92, 178, 62)
 SHADE = (58, 124, 44)
 BELLY = (206, 222, 140)
+HELMET = (120, 126, 140)
+HELMET_RIM = (78, 82, 96)
+SPIKE = (225, 230, 238)
 WHITE = (255, 255, 255)
 
 LOOK = 8            # px ahead it checks for a low ceiling
@@ -25,7 +29,7 @@ class Frog(Enemy):
     HEIGHT_TILES = 1
     MAX_HEALTH = 1
     CONTACT_DAMAGE = 1
-    STOMPABLE = True
+    STOMPABLE = False       # the spike on its helmet: landing on it hurts the player instead
     COLOR = SKIN
 
     def __init__(self, pos: pygame.Vector2):
@@ -34,6 +38,7 @@ class Frog(Enemy):
         self.memory = 0.0       # > 0 while chasing
         self.rest = random.uniform(*FROG_IDLE_TIME)  # s on the ground until the next hop
         self.hop_speed = None   # sideways speed of the hop in progress, fixed at takeoff
+        self.smashing = False   # in a hop that hasn't broken a tile yet: the first one its spike hits breaks
         self.scooting = False   # shuffling along under a ceiling too low to hop
         self.anim = 0.0
 
@@ -51,11 +56,14 @@ class Frog(Enemy):
 
         if self.hurt_timer > 0:
             self.hop_speed = None  # knocked out of its hop
-        if self.hop_speed is not None:
+        if self.hop_speed is None:
+            self.smashing = False
+        else:
             if not (self.on_ground and self.vel.y >= 0):
                 self.vel.x = self.hop_speed  # bumps zero vel.x; keep pushing, to get over a ledge
                 return
             self.hop_speed = None
+            self.smashing = False
             self.rest = FROG_REST_TIME if self.chasing else random.uniform(*FROG_IDLE_TIME)
         if not self.on_ground:
             return  # falling
@@ -85,9 +93,23 @@ class Frog(Enemy):
         elif self.hop_speed is None:
             self.vel.x = approach(self.vel.x, 0.0, FROG_FRICTION * dt)
 
+    def move(self, dt, level, blockers):
+        super().move(dt, level, blockers)
+        if not self.smashing:
+            return
+        # Only tiles right above it: ones it bumped sideways are flush with its side, not over it
+        above = [t for t in self.terrain_hits
+                 if t.bottom <= self.rect.top and t.left < self.rect.right and t.right > self.rect.left]
+        if above:
+            # Bumped two at once: the one it hit most squarely. Metal or TNT withstands it.
+            tile = min(above, key=lambda t: self.center.distance_squared_to(t.center))
+            self.digs.append((tile.centerx // TILE, tile.centery // TILE))
+            self.smashing = False
+
     def hop(self, height: float, speed_x: float):
         """Take off the way it's facing. It can't steer until it lands."""
         self.hop_speed = self.facing * speed_x
+        self.smashing = True
         # The margin makes up for what frame-step physics loses, so it really clears `height` tiles
         self.vel.update(self.hop_speed, -launch_speed(height + JUMP_MARGIN / TILE))
 
@@ -129,7 +151,7 @@ class Frog(Enemy):
             foot_y = r.bottom - 2 if self.vel.y < 0 else r.bottom - 6
             pygame.draw.line(surface, shade, (cx - f * 6, r.y + 20), (cx - f * 14, foot_y), 5)
             pygame.draw.line(surface, shade, (cx + f * 5, r.y + 20), (cx + f * 12, r.y + 26), 4)
-            body = pygame.Rect(r.x + 3, r.y + 8, 26, 15)
+            body = pygame.Rect(r.x + 3, r.y + 11, 26, 15)
         else:
             squat = self.scooting or (self.chasing and self.rest < SQUAT_TIME)
             top = r.y + (15 if squat else 11)
@@ -149,3 +171,10 @@ class Frog(Enemy):
         pygame.draw.circle(surface, (230, 40, 40) if self.chasing else (30, 30, 30), (eye[0] + f, eye[1]), 2)
         mouth_y = body.y + 9
         pygame.draw.line(surface, shade, (cx + f * 4, mouth_y), (cx + f * 12, mouth_y - 1), 2)
+
+        # Tiny helmet behind the eye, with a spike on top
+        helmet, rim, spike = (WHITE,) * 3 if flash else (HELMET, HELMET_RIM, SPIKE)
+        hx, hy = cx - f * 4, body.y + 2  # middle of the rim
+        pygame.draw.polygon(surface, spike, [(hx - 3, hy - 5), (hx + 3, hy - 5), (hx, hy - 14)])
+        pygame.draw.rect(surface, helmet, (hx - 6, hy - 6, 12, 7), border_top_left_radius=5, border_top_right_radius=5)
+        pygame.draw.rect(surface, rim, (hx - 7, hy, 14, 2))
