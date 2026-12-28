@@ -53,7 +53,7 @@ ALIGN_ASSIST = 8
 
 # Health and getting hit
 PLAYER_MAX_HEALTH = 5
-INVULNERABLE_TIME = 1.0      # seconds of flashing after taking a hit
+INVULNERABLE_TIME = 1.5      # seconds of flashing after taking a hit
 HURT_STUN_TIME = 0.25        # input ignored briefly so the knockback reads
 HURT_KNOCKBACK = (280.0, launch_speed(1.5))  # sideways speed, upward speed that rises 1.5 tiles
 STOMP_BOUNCE = launch_speed(2.8)  # upward speed after landing on an enemy's head: 2.8 tiles, higher
