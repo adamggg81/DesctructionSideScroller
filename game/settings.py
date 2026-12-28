@@ -232,7 +232,9 @@ LAVA_PLAYER_OUTLINE = (45, 5, 0, 50)  # drawn around the player in lava, as oran
 LAVA_DAMAGE = SPIKE_DAMAGE      # to the player or an enemy, per touch
 LAVA_KNOCK_UP = launch_speed(1.5)  # upward speed, rising 1.5 tiles, given to a player it burns
 LAVA_ENEMY_COOLDOWN = 1.0       # s before lava can hurt the same enemy again (the player uses INVULNERABLE_TIME)
-LAVA_BURN_MIN = 0.4             # how full (0-1) a lava cell must be to hurt. Above WATER_THIN, so drying films are safe
+LAVA_BURN_MIN = 0.9             # lava hurts if any one 8px cell of it touching you is at least this full (0-1), not the
+                                # whole tile. All but a pool's top cells are full, so even 1.0 burns below the surface.
+                                # Keep it above WATER_THIN, so drying films are safe
 LAVA_STONE_MIN = 0.25           # how full both must be to make stone where lava meets water. Less than that just
                                 # fizzles away, so a trickle doesn't turn into whole tiles
 

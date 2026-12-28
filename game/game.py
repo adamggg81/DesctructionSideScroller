@@ -658,7 +658,7 @@ class Game:
     def _draw_player_in_lava(self, offset):
         """Show the part of the player that's under lava through it, outlined: lava is nearly opaque."""
         lava = self.level.lava
-        if lava not in self.level.liquids or LAVA_PLAYER_OPACITY <= 0 or not lava.burns(self.player.rect):
+        if lava not in self.level.liquids or LAVA_PLAYER_OPACITY <= 0 or not lava.touches(self.player.rect):
             return
         area = self.player.rect.inflate(TILE * 6, TILE * 6)  # room for the sword
         body = pygame.Surface(area.size, pygame.SRCALPHA)

@@ -351,12 +351,15 @@ class Liquid:
         return depth / (last - first + 1), moving / volume * CELL / WATER_FLOW_SMOOTHING
 
     def burns(self, rect: pygame.Rect) -> bool:
-        """True if `rect` is in any cell at least LAVA_BURN_MIN full, down to the liquid's surface.
+        return self.touches(rect, LAVA_BURN_MIN)
+
+    def touches(self, rect: pygame.Rect, least: float = VISIBLE) -> bool:
+        """True if `rect` is in any cell at least `least` full, down to the liquid's surface.
         Unlike in sense(), falling liquid counts."""
         for r in range(max(0, rect.top // CELL), min(len(self.amount) // self.width, (rect.bottom - 1) // CELL + 1)):
             for c in range(max(0, rect.left // CELL), min(self.width, (rect.right - 1) // CELL + 1)):
                 a = self.amount[r * self.width + c]
-                if a >= LAVA_BURN_MIN and rect.bottom > (r + 1 - a) * CELL:
+                if a >= least and rect.bottom > (r + 1 - a) * CELL:
                     return True
         return False
 
