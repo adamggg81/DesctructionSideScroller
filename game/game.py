@@ -16,7 +16,7 @@ from .player import DIRECTIONS, Player
 from .settings import (
     ARROW_DAMAGE, BAT_ROOM_CHANCE, CORPSE_BLAST_DAMAGE, CORPSE_BLAST_KNOCKBACK, CORPSE_BLAST_RADIUS, EXIT_COLOR, FPS,
     FROG_CROAK_GAP, FROG_ROOM_CHANCE, FROG_WATER_ROOM_CHANCE, FROG_WATER_ROOM_RANGE, LADDER_START_COUNT,
-    LAVA_DAMAGE, LAVA_ENEMY_COOLDOWN, LAVA_KNOCK_UP, MAX_DT,
+    LAVA_DAMAGE, LAVA_ENEMY_COOLDOWN, LAVA_KNOCK_UP, LAVA_PLAYER_OPACITY, LAVA_PLAYER_OUTLINE, MAX_DT,
     MOLE_ROCK_RADIUS, MOLE_SAFE_RADIUS, MOLE_SPACING, MOLES, PLAYER_MAX_HEALTH,
     SCREEN_HEIGHT, SCREEN_WIDTH, SKELETON_ROOM_CHANCE, SPIKE_CEILING_RUNS, SPIKE_DAMAGE, SPIKE_ENEMY_COOLDOWN,
     SPIKE_SAFE_RADIUS, STOMP_TOLERANCE, STRIKE_COOLDOWN, STRIKE_KNOCKBACK, ARROW_KNOCKBACK, TEXT_COLOR, TILE, TITLE, ZOMBIE_ROOM_CHANCE,
@@ -646,6 +646,7 @@ class Game:
         self.player.draw(self.screen, offset)
         for liquid in self.level.liquids:
             liquid.draw(self.screen, offset)  # over the bodies, so they look submerged
+        self._draw_player_in_lava(offset)
         for block in self.tnts:
             if block.slide_dir and block.rect.colliderect(view):
                 block.draw(self.screen, offset)  # again, over the liquid cells it only partly covers
@@ -653,6 +654,25 @@ class Game:
         if self.show_grid:
             self._draw_currents(offset)
         self._draw_hud()
+
+    def _draw_player_in_lava(self, offset):
+        """Show the part of the player that's under lava through it, outlined: lava is nearly opaque."""
+        lava = self.level.lava
+        if lava not in self.level.liquids or LAVA_PLAYER_OPACITY <= 0 or not lava.burns(self.player.rect):
+            return
+        area = self.player.rect.inflate(TILE * 6, TILE * 6)  # room for the sword
+        body = pygame.Surface(area.size, pygame.SRCALPHA)
+        self.player.draw(body, pygame.Vector2(area.topleft))
+        mask = pygame.mask.from_surface(body)
+        shape = mask.to_surface(setcolor=LAVA_PLAYER_OUTLINE, unsetcolor=(0, 0, 0, 0))
+        image = pygame.Surface(area.size, pygame.SRCALPHA)
+        for step in ((-2, 0), (2, 0), (0, -2), (0, 2)):
+            image.blit(shape, step, special_flags=pygame.BLEND_RGBA_MAX)
+        mask.to_surface(image, setcolor=(0, 0, 0, 0), unsetcolor=None)  # leave just the outline
+        body.set_alpha(round(255 * LAVA_PLAYER_OPACITY))
+        image.blit(body, (0, 0))
+        lava.erase_uncovered(image, *area.topleft)
+        self.screen.blit(image, (area.x - int(offset.x), area.y - int(offset.y)))
 
     def _draw_currents(self, offset):
         """Debug, with the grid: depth, current and push for each body with water at its feet."""

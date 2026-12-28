@@ -100,7 +100,7 @@ For debugging, the HUD shows the door's tile position (its top-left cell) and ho
 ## Lava
 
 - Up to 6 pools (`LAVA_POOLS`), each 3-5 tiles wide and 2-3 deep, more of them deeper down. A running jump clears even the widest, just.
-- It flows and settles like water, but falls 4 times slower and spreads more thickly. You can swim in it, and it carries you along, just like water.
+- It flows and settles like water, but falls 4 times slower and spreads more thickly. You can swim in it, and it carries you along, just like water. You show through it with a dark outline (`LAVA_PLAYER_OPACITY`, `LAVA_PLAYER_OUTLINE`).
 - Touching it costs 1 heart (`LAVA_DAMAGE`) and throws you upward; you can be hurt again once you stop flashing. It hurts every kind of enemy too, and a body it leaves still explodes, which can blow the pool open. Falling lava burns as well; thin films don't.
 - Where lava meets water, the lava's tile turns to ordinary breakable stone, so the two never mix. Trickles just fizzle away (`LAVA_STONE_MIN`), and stone never forms on you, enemies, bodies, spikes, ladders, moving TNT or the exit door.
 - Bats keep out of it, and frogs won't hop into it while idle. Zombies and frogs that are chasing you don't look where they're going. Skeletons stop at the edge unless you corner them.

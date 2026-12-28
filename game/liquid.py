@@ -421,6 +421,16 @@ class Liquid:
             surface.blit(overlay, drawn, drawn)
             overlay.fill((0, 0, 0, 0), drawn)  # ready for the next frame
 
+    def erase_uncovered(self, image: pygame.Surface, left: int, top: int):
+        """Clear the parts of `image` that have none of this liquid over them, with its top left
+        corner at world position (left, top)."""
+        width, height = self.width, len(self.amount) // self.width
+        area = image.get_bounding_rect().move(left, top)
+        for r in range(area.top // CELL, (area.bottom - 1) // CELL + 1):
+            for c in range(area.left // CELL, (area.right - 1) // CELL + 1):
+                if not (0 <= r < height and 0 <= c < width and self.amount[r * width + c] >= VISIBLE):
+                    image.fill((0, 0, 0, 0), (c * CELL - left, r * CELL - top, CELL, CELL))
+
     def _limit_depth(self, depth: dict, first: int):
         """Make each cell of a row at most one deeper than the cells beside it, counting open air as
         the surface. Depth then grows inward from every open side, so a fall isn't dark all the way
