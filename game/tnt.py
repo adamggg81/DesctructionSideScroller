@@ -72,9 +72,9 @@ class Tnt:
     def start_slide(self, direction: int, level):
         """Claim the next cell over, which the caller has checked is clear."""
         col, row = self.cell
-        level.set(col, row, EMPTY, move_water=False)  # slide() moves the water, as the block gets there
+        level.set(col, row, EMPTY, move_liquids=False)  # slide() moves the liquids, as the block gets there
         self.col += direction
-        level.set(self.col, row, TNT, move_water=False)
+        level.set(self.col, row, TNT, move_liquids=False)
         self.slide_dir = direction
 
     def slide(self, distance: float, level) -> float:
@@ -88,7 +88,8 @@ class Tnt:
             self.x += self.slide_dir * distance
         before = self.rect.copy()
         self.rect.x = round(self.x)
-        level.water.block_moved(before, self.rect)
+        for liquid in level.liquids:
+            liquid.block_moved(before, self.rect)
         return max(0.0, left_over)
 
     def update(self, dt: float, level, floor_cells: set, bodies: list[pygame.Rect]) -> bool:

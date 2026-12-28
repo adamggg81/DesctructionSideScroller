@@ -123,10 +123,12 @@ class Frog(Enemy):
         self.rest = random.uniform(*FROG_IDLE_TIME)
 
     def idle_landing_ok(self, level) -> bool:
-        """True if an idle hop has a clear way to level floor, or into water, which frogs like."""
+        """True if an idle hop has a clear way to level floor, or into water, which frogs like. Never into lava."""
         air_time = 2 * launch_speed(FROG_IDLE_HOP_HEIGHT + JUMP_MARGIN / TILE) / GRAVITY
         landing = self.rect.move(round(self.facing * FROG_IDLE_HOP_SPEED_X * air_time), 0)
         if level.solid_rects(self.rect.union(landing)) or level.solid_rects(self.rect.move(0, -TILE // 2)):
+            return False
+        if level.lava.sense(landing.union(landing.move(0, TILE)))[0] > 0:
             return False
         row = landing.bottom // TILE
         if all(level.is_solid(x // TILE, row) for x in (landing.left, landing.right - 1)):

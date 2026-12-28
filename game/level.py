@@ -5,8 +5,10 @@ import random
 
 import pygame
 
+from .liquid import LAVA, WATER, Liquid, contacts
 from .settings import (
-    GRASS_CHANCE, LEVEL_COLS, LEVEL_ROOMS_H, LEVEL_ROOMS_W, LEVEL_ROWS, MOSS_CHANCE, ORE_VEINS,
+    GRASS_CHANCE, LAVA_POOL_DEPTH, LAVA_POOL_SPACING, LAVA_POOL_WIDTH, LAVA_POOLS, LAVA_SAFE_RADIUS, LAVA_STONE_MIN,
+    LEVEL_COLS, LEVEL_ROOMS_H, LEVEL_ROOMS_W, LEVEL_ROWS, MOSS_CHANCE, ORE_VEINS,
     SPIKE_PIT_MAX_WIDTH, SPIKE_PITS, SPIKE_SAFE_RADIUS, SPIKE_SPACING, TILE, TNT_BURIED, TNT_ON_FLOOR,
     TNT_SAFE_RADIUS, TNT_SPACING, VINE_CHANCE, WATER_POOL_DEPTH, WATER_POOL_SPACING, WATER_POOL_WIDTH, WATER_POOLS,
     WATER_SAFE_RADIUS,
@@ -16,7 +18,6 @@ from .tiles import (  # noqa: F401  (tile ids and TILE_TYPES are imported from h
     COPPER, CRYSTAL, DIRT, EMPTY, FLORA_TOP_MASK, FLORA_VINE, GOLD, GRASS, METAL, MOSS, NO_ORE, STONE,
     TILE_TYPES, TNT, TileType,
 )
-from .water import Water
 
 # Generation shape, in tiles
 TUNNEL_HEIGHT = 4      # side tunnels: room for a 2-tall player to hop 1-tile steps
@@ -43,7 +44,7 @@ class Level:
         self._decorate(random.Random(self.seed ^ 0x5EED))  # own stream: decoration never shifts the layout
         self._keys = [[None] * self.cols for _ in range(self.rows)]  # cached art key per cell
         self._art = _shared_art()
-        self.water = Water(self)
+        self._fill_liquids()
 
     @classmethod
     def from_layout(cls, layout) -> "Level":
@@ -69,8 +70,49 @@ class Level:
         level._keys = [[None] * level.cols for _ in range(level.rows)]
         level._art = _shared_art()
         level.water_tiles = layout.water_tiles
-        level.water = Water(level)
+        level.lava_tiles = layout.lava_tiles
+        level._fill_liquids()
         return level
+
+    def _fill_liquids(self):
+        self.water = Liquid(self, WATER, self.water_tiles)
+        self.lava = Liquid(self, LAVA, self.lava_tiles)
+        # What gets simulated and drawn. Nothing creates lava later, so a level without any skips it
+        self.liquids = (self.water, self.lava) if self.lava_tiles else (self.water,)
+
+    def cool_lava(self, occupied: list[pygame.Rect]) -> list[tuple[int, int]]:
+        """Turn lava to stone where it meets water, so the two never mix. The lava's whole tile
+        becomes stone, using up any water in it too. A tile that something in `occupied` is in
+        stays open: there, the lava touching the water just fizzles away.
+
+        Returns the new stone tiles."""
+        if self.lava not in self.liquids:
+            return []
+        water, lava, stone = self.water, self.lava, []
+        for w, k in contacts(water, lava):
+            wet, hot = water.amount[w], lava.amount[k]
+            if wet <= 0 or hot <= 0:
+                continue  # already used up by another contact
+            if min(wet, hot) < LAVA_STONE_MIN:
+                if wet < LAVA_STONE_MIN:
+                    water.remove(w)
+                if hot < LAVA_STONE_MIN:
+                    lava.remove(k)
+                continue
+            cell = lava.tile_of(k)
+            if self.cell_rect(*cell).collidelist(occupied) != -1:
+                lava.remove(k)
+                continue
+            for liquid in self.liquids:
+                liquid.remove_tile(*cell)
+            self.set(*cell, STONE)
+            self.mole_tunnels.discard(cell)
+            stone.append(cell)
+        return stone
+
+    def liquid_depth(self, rect: pygame.Rect) -> float:
+        """Px of water or lava, whichever is deeper, above the bottom of `rect`."""
+        return max(liquid.sense(rect)[0] for liquid in self.liquids)
 
     # Live rects of TNT blocks sliding between cells; the game keeps this current. A sliding
     # block's tile is already in the cell it's heading for, so this covers the part still behind.
@@ -86,15 +128,16 @@ class Level:
             return METAL
         return self.grid[row][col]
 
-    def set(self, col: int, row: int, tile: int, move_water: bool = True):
-        """Change a tile. `move_water=False` leaves the water to the caller (see Water.block_moved)."""
+    def set(self, col: int, row: int, tile: int, move_liquids: bool = True):
+        """Change a tile. `move_liquids=False` leaves water and lava to the caller (see Liquid.block_moved)."""
         if self.in_bounds(col, row) and self.grid[row][col] != tile:
             self.grid[row][col] = tile
             if tile == EMPTY:
                 self.ore[row][col] = self.flora[row][col] = 0
             self._invalidate(col, row)
-            if move_water:
-                self.water.tile_changed(col, row)
+            if move_liquids:
+                for liquid in self.liquids:
+                    liquid.tile_changed(col, row)
 
     def clear_flora(self, col: int, row: int):
         """Remove the foliage on a tile, e.g. a vine that would hang over a ceiling spike."""
@@ -234,8 +277,13 @@ class Level:
         self.exit_cell = self._place_exit(rng, nodes, nodes[(0, 0)])
         self.spike_pits = self._carve_pits(rng, (spawn_col, floor))
         self.tnt_cells = self._place_tnt(rng, (spawn_col, floor))
-        # Own stream, and last: pools never shift anything else in the layout
-        self.water_tiles = self._carve_pools(random.Random(self.seed ^ 0xF100D), (spawn_col, floor))
+        # Each on its own stream, and last: pools never shift anything else in the layout
+        start, pools = (spawn_col, floor), []
+        self.water_tiles = self._carve_pools(random.Random(self.seed ^ 0xF100D), start, pools, WATER_POOLS,
+                                             WATER_POOL_WIDTH, WATER_POOL_DEPTH, WATER_POOL_SPACING, WATER_SAFE_RADIUS)
+        self.lava_tiles = self._carve_pools(random.Random(self.seed ^ 0x1A7A), start, pools, LAVA_POOLS,
+                                            LAVA_POOL_WIDTH, LAVA_POOL_DEPTH, LAVA_POOL_SPACING, LAVA_SAFE_RADIUS,
+                                            prefer_deep=True)
 
     def _decorate(self, rng: random.Random, veins: int = ORE_VEINS):
         """Cosmetic only: mineral deposits inside destructible tiles, and grass, moss and vines
@@ -310,12 +358,16 @@ class Level:
                 cells.append((c, floor))
         return cells
 
-    def _carve_pools(self, rng, start) -> list[tuple[int, int]]:
+    def _carve_pools(self, rng, start, pools: list[pygame.Rect], count: int, widths, depths, spacing: int,
+                     safe_radius: int, prefer_deep: bool = False) -> list[tuple[int, int]]:
         """Dig pools into flat stretches of floor. The lips, sides and bottom are all solid, so
-        the water stays put, and destructible, so any of them can be broken to let it out.
+        the liquid stays put, and destructible, so any of them can be broken to let it out.
         Never on a staircase, near the player's start or at the exit.
 
-        Returns the tiles to fill with water.
+        `pools` are those dug so far, in tiles, to keep `spacing` from; new ones are added to it.
+        `prefer_deep` makes a pool likelier the lower down the level it is.
+
+        Returns the tiles to fill.
         """
         start_col, start_floor = start
         door_col, door_top = self.exit_cell
@@ -326,7 +378,7 @@ class Level:
             return tile in TILE_TYPES and TILE_TYPES[tile].destructible and (col, row) not in self.stair_steps
 
         def fits(left, width, floor, depth):
-            if max(abs(left - start_col), abs(floor - start_floor)) <= WATER_SAFE_RADIUS:
+            if max(abs(left - start_col), abs(floor - start_floor)) <= safe_radius:
                 return False
             if floor == door_floor and left - 2 <= door_col + EXIT_W and door_col - 2 <= left + width:
                 return False
@@ -337,16 +389,19 @@ class Level:
         spots = [(c, r) for r in range(2, self.rows - 2) for c in range(2, self.cols - 2)
                  if self.grid[r][c] != EMPTY and self.grid[r - 1][c] == EMPTY]
         rng.shuffle(spots)
-        tiles, taken = [], []
+        if prefer_deep:  # a weighted shuffle: a spot twice as far down is twice as likely to come first
+            spots.sort(key=lambda spot: rng.random() ** (1 / spot[1]), reverse=True)
+        tiles, dug = [], 0
         for col, floor in spots:
-            if len(taken) >= WATER_POOLS:
+            if dug >= count:
                 break
-            width, depth = rng.randint(*WATER_POOL_WIDTH), rng.randint(*WATER_POOL_DEPTH)
+            width, depth = rng.randint(*widths), rng.randint(*depths)
             rect = pygame.Rect(col, floor, width, depth)
-            if (rect.inflate(WATER_POOL_SPACING * 2, WATER_POOL_SPACING * 2).collidelist(taken) != -1
+            if (rect.inflate(spacing * 2, spacing * 2).collidelist(pools) != -1
                     or not fits(col, width, floor, depth)):
                 continue
-            taken.append(rect)
+            pools.append(rect)
+            dug += 1
             for c in range(col, col + width):
                 for r in range(floor, floor + depth):
                     self._carve(c, r)

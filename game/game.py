@@ -15,7 +15,8 @@ from .level import DIRT, EMPTY, STONE, TILE_TYPES, TNT, Level
 from .player import DIRECTIONS, Player
 from .settings import (
     ARROW_DAMAGE, BAT_ROOM_CHANCE, CORPSE_BLAST_DAMAGE, CORPSE_BLAST_KNOCKBACK, CORPSE_BLAST_RADIUS, EXIT_COLOR, FPS,
-    FROG_CROAK_GAP, FROG_ROOM_CHANCE, FROG_WATER_ROOM_CHANCE, FROG_WATER_ROOM_RANGE, LADDER_START_COUNT, MAX_DT,
+    FROG_CROAK_GAP, FROG_ROOM_CHANCE, FROG_WATER_ROOM_CHANCE, FROG_WATER_ROOM_RANGE, LADDER_START_COUNT,
+    LAVA_DAMAGE, LAVA_ENEMY_COOLDOWN, LAVA_KNOCK_UP, LAVA_PLAYER_OPACITY, LAVA_PLAYER_OUTLINE, MAX_DT,
     MOLE_ROCK_RADIUS, MOLE_SAFE_RADIUS, MOLE_SPACING, MOLES, PLAYER_MAX_HEALTH,
     SCREEN_HEIGHT, SCREEN_WIDTH, SKELETON_ROOM_CHANCE, SPIKE_CEILING_RUNS, SPIKE_DAMAGE, SPIKE_ENEMY_COOLDOWN,
     SPIKE_SAFE_RADIUS, STOMP_TOLERANCE, STRIKE_COOLDOWN, STRIKE_KNOCKBACK, ARROW_KNOCKBACK, TEXT_COLOR, TILE, TITLE, ZOMBIE_ROOM_CHANCE,
@@ -263,6 +264,7 @@ class Game:
             enemy.digs.clear()
         self.check_enemy_contact()
         self.update_spikes(dt)
+        self.burn_in_lava()
         self.update_tnt(dt)
         self.update_arrows(dt)
         for corpse in self.corpses:
@@ -283,12 +285,15 @@ class Game:
             self.strike_cooldown = STRIKE_COOLDOWN
 
         self.remove_defeated()
-        self.level.water.update(dt)
-        for point in self.level.water.splashes:
-            if view.collidepoint(point):
-                self.effects.splash(point)
+        for liquid in self.level.liquids:
+            liquid.update(dt)
+            for point in liquid.splashes:
+                if view.collidepoint(point):
+                    self.effects.splash(point, liquid.kind.splash_colors)
+        for cell in self.level.cool_lava(self.lava_blockers()):
+            self.effects.steam(pygame.Vector2(self.level.cell_rect(*cell).center))
         for body in [self.player, *self.enemies]:
-            body.wading.update(body.rect, self.level.water)
+            body.wading.update(body.rect, self.level.liquids)
         self.effects.update(dt, self.level)
         self.camera.update(dt, self.player.rect)
 
@@ -346,6 +351,27 @@ class Game:
                     enemy.vel.x = self.push_direction(spike, enemy.rect, -enemy.facing) * speed_x
                     enemy.vel.y = vel_y
 
+    def burn_in_lava(self):
+        """Hurt anyone touching lava. The player is thrown upward but keeps their sideways speed."""
+        lava, player = self.level.lava, self.player
+        if lava not in self.level.liquids:
+            return
+        if not player.dead and player.invulnerable <= 0 and lava.burns(player.rect):
+            going = 1 if player.vel.x >= 0 else -1
+            if player.hurt(LAVA_DAMAGE, player.rect.centerx - going, (abs(player.vel.x), -LAVA_KNOCK_UP)):
+                self.camera.add_shake(5)
+        for enemy in self.enemies:
+            if enemy.alive and enemy.lava_cooldown <= 0 and lava.burns(enemy.rect):
+                enemy.take_damage(LAVA_DAMAGE)
+                enemy.lava_cooldown = LAVA_ENEMY_COOLDOWN
+
+    def lava_blockers(self) -> list[pygame.Rect]:
+        """Everything that lava can't turn to stone around (see Level.cool_lava). TNT at rest
+        isn't here: its cell is solid, so there's no lava in it."""
+        return [self.player.rect, self.exit_door.rect, *(e.rect for e in self.enemies if e.alive),
+                *(c.rect for c in self.corpses), *(s.rect for s in self.spikes),
+                *(ladder.rect for ladder in self.ladders), *(t.rect for t in self.tnts if t.slide_dir or not t.in_grid)]
+
     def push_tnt(self, dt: float, move: int):
         """Slide TNT blocks along, and start one sliding if the player walks against it. Runs
         before the player moves, so they can follow right behind it."""
@@ -401,8 +427,9 @@ class Game:
             if block.update(dt, self.level, floor_cells, bodies):
                 if block.in_grid:
                     self.level.set(*block.cell, EMPTY)
-                    if block.slide_dir:  # let water back into the part of the cell it was leaving
-                        self.level.water.tile_changed(block.col - block.slide_dir, block.cell[1])
+                    if block.slide_dir:  # let water and lava back into the part of the cell it was leaving
+                        for liquid in self.level.liquids:
+                            liquid.tile_changed(block.col - block.slide_dir, block.cell[1])
                 cell = block.rect.centerx // TILE, block.cell[1]  # where it's seen, even mid-slide
                 self.explode(cell, TNT_BLAST_RADIUS, TNT_BLAST_DAMAGE, TNT_BLAST_KNOCKBACK)
                 self.effects.debris(pygame.Vector2(block.rect.center), tnt_art.COLOR, 10)
@@ -617,14 +644,35 @@ class Game:
             if arrow.rect.colliderect(view):
                 arrow.draw(self.screen, offset)
         self.player.draw(self.screen, offset)
-        self.level.water.draw(self.screen, offset)  # over the bodies, so they look submerged
+        for liquid in self.level.liquids:
+            liquid.draw(self.screen, offset)  # over the bodies, so they look submerged
+        self._draw_player_in_lava(offset)
         for block in self.tnts:
             if block.slide_dir and block.rect.colliderect(view):
-                block.draw(self.screen, offset)  # again, over the water cells it only partly covers
+                block.draw(self.screen, offset)  # again, over the liquid cells it only partly covers
         self.effects.draw(self.screen, offset)
         if self.show_grid:
             self._draw_currents(offset)
         self._draw_hud()
+
+    def _draw_player_in_lava(self, offset):
+        """Show the part of the player that's under lava through it, outlined: lava is nearly opaque."""
+        lava = self.level.lava
+        if lava not in self.level.liquids or LAVA_PLAYER_OPACITY <= 0 or not lava.burns(self.player.rect):
+            return
+        area = self.player.rect.inflate(TILE * 6, TILE * 6)  # room for the sword
+        body = pygame.Surface(area.size, pygame.SRCALPHA)
+        self.player.draw(body, pygame.Vector2(area.topleft))
+        mask = pygame.mask.from_surface(body)
+        shape = mask.to_surface(setcolor=LAVA_PLAYER_OUTLINE, unsetcolor=(0, 0, 0, 0))
+        image = pygame.Surface(area.size, pygame.SRCALPHA)
+        for step in ((-2, 0), (2, 0), (0, -2), (0, 2)):
+            image.blit(shape, step, special_flags=pygame.BLEND_RGBA_MAX)
+        mask.to_surface(image, setcolor=(0, 0, 0, 0), unsetcolor=None)  # leave just the outline
+        body.set_alpha(round(255 * LAVA_PLAYER_OPACITY))
+        image.blit(body, (0, 0))
+        lava.erase_uncovered(image, *area.topleft)
+        self.screen.blit(image, (area.x - int(offset.x), area.y - int(offset.y)))
 
     def _draw_currents(self, offset):
         """Debug, with the grid: depth, current and push for each body with water at its feet."""

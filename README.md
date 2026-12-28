@@ -33,22 +33,23 @@ pygame-ce is used because the original `pygame` package has no build for Python 
 
 ## Test levels
 
-Small hand-made levels for playtesting specific situations, defined as ASCII maps in `game/test_levels.py`. Load one with the number keys in game (**0** goes back to random levels, **R** restarts the current one), or start in one with `.venv\Scripts\python main.py --test 2` (or `--test snag_tiles`; `--help` lists them).
+Small hand-made levels for playtesting specific situations, defined as ASCII maps in `game/test_levels.py`. Load one with the number keys in game (**0** goes back to random levels, **R** restarts the current one), or start in one with `.venv\Scripts\python main.py --test 2` (or `--test snag_tiles`; `--help` lists them). The newest is first. The number keys only go up to 9, so load the later ones by name.
 
-1. `wall_detour`: a bat behind a wall has to fly down and under it to reach you.
-2. `crazy_tnt`: rows of TNT right next to you.
-3. `snag_tiles`: single tiles and short pillars at the bat's hover height (the bat used to get stuck on these).
-4. `wake_range`: bats 6, 9 and 14 tiles away, and one up a shaft too high above you to wake until you climb.
-5. `strike_reach`: bats overhead in a tall room for practicing up-strikes, and a nook with a 1-tile roof that strikes must not reach through.
-6. `winding_tunnel`: a bat in a sealed cave above you, joined to your room only by a winding 1-tile tunnel.
-7. `mixed`: bats with a zombie, a skeleton, TNT and spikes.
-8. `water`: a pool to drain through its wall, one overhead to break from below, and one with TNT against its wall.
-9. `push`: TNT to push into another block, a hole, over spikes, out from under a stack, against a zombie and off a ledge.
-10. `mole_dig`: moles tunneling through the rock under you, around metal and TNT and through stone. The number keys only go up to 9, so load it with `--test mole_dig`.
-11. `crawl`: a 1-tile tunnel, TNT under a ceiling spike, a ledge to crawl off, a flooded passage, and a tunnel with a pit in its floor. Load it with `--test crawl`.
-12. `frog`: frogs over steps, behind a 4-tile wall, beyond a 1-tile tunnel, in a pool and past a spike pit. Load it with `--test frog`.
+1. `lava`: a lava pool to drain, water to drop into lava, lava to drop into water, the two side by side, and enemies beyond a lava pool.
+2. `wall_detour`: a bat behind a wall has to fly down and under it to reach you.
+3. `crazy_tnt`: rows of TNT right next to you.
+4. `snag_tiles`: single tiles and short pillars at the bat's hover height (the bat used to get stuck on these).
+5. `wake_range`: bats 6, 9 and 14 tiles away, and one up a shaft too high above you to wake until you climb.
+6. `strike_reach`: bats overhead in a tall room for practicing up-strikes, and a nook with a 1-tile roof that strikes must not reach through.
+7. `winding_tunnel`: a bat in a sealed cave above you, joined to your room only by a winding 1-tile tunnel.
+8. `mixed`: bats with a zombie, a skeleton, TNT and spikes.
+9. `water`: a pool to drain through its wall, one overhead to break from below, and one with TNT against its wall.
+10. `push`: TNT to push into another block, a hole, over spikes, out from under a stack, against a zombie and off a ledge.
+11. `mole_dig`: moles tunneling through the rock under you, around metal and TNT and through stone.
+12. `crawl`: a 1-tile tunnel, TNT under a ceiling spike, a ledge to crawl off, a flooded passage, and a tunnel with a pit in its floor.
+13. `frog`: frogs over steps, behind a 4-tile wall, beyond a 1-tile tunnel, in a pool and past a spike pit.
 
-The map legend is at the top of `game/test_levels.py`: one character per tile (`.` open, `#` dirt, `S` stone, `M` metal, `T` TNT, `^`/`v` floor/ceiling spikes, `P` player, `E` exit door, `Z` zombie, `K` skeleton, `F` frog, `B` bat, `D` mole, `~` water). Maps get a metal border and are padded to at least a screen. Test levels place only what their map shows: no random enemies, ceiling spikes or TNT. To add one, append it to `LEVELS`; it gets the next number key (after the 9th, load it by name).
+The map legend is at the top of `game/test_levels.py`: one character per tile (`.` open, `#` dirt, `S` stone, `M` metal, `T` TNT, `^`/`v` floor/ceiling spikes, `P` player, `E` exit door, `Z` zombie, `K` skeleton, `F` frog, `B` bat, `D` mole, `~` water, `L` lava). Maps get a metal border and are padded to at least a screen. Test levels place only what their map shows: no random enemies, ceiling spikes or TNT. To add one, put it at the front of `LEVELS`: it gets number key 1 and the others move up one.
 
 ## Winning
 
@@ -66,7 +67,7 @@ For debugging, the HUD shows the door's tile position (its top-left cell) and ho
 
 ## Health and enemies
 
-- You have 5 hearts. Touching an enemy costs 1 heart, knocks you back, and makes you invulnerable for 1 second.
+- You have 5 hearts. Touching an enemy costs 1 heart, knocks you back, and makes you invulnerable for 1.5 seconds (`INVULNERABLE_TIME`).
 - **Zombie** (1 HP): slower than you. It chases you while it's within 15 tiles sideways and 8.5 tiles up or down (`ENEMY_NOTICE_RANGE_W`, `ENEMY_NOTICE_RANGE_H`) and keeps chasing for 1.5s after that, walking straight off ledges to get to you. When it isn't chasing it shuffles around, turning back at walls and ledges. Defeat it by landing on its head (you bounce off) or with a sword strike. A defeated zombie crumples to the floor, flashes 3 times (every 0.5s), then explodes. The blast covers the 5x5 cells around where its body lies (`CORPSE_BLAST_RADIUS` in `game/settings.py`: 1 is 3x3, 2 is 5x5, and so on): it breaks every destructible tile there (including the floor under it), and costs 1 heart to you or any enemy caught in it. Enemies killed by a blast leave their own exploding bodies, so blasts can chain.
 - **Skeleton** (1 HP): an archer that keeps its distance. While it's within the same range as a zombie notices you from, it always faces you, and if you're within 10 tiles (`SKELETON_KEEP_DISTANCE`) it backs away, slower than you can run. If you're more than 11.5 tiles away (`SKELETON_FOLLOW_DISTANCE`), it walks toward you instead so it doesn't lose sight of you. In between, it stands its ground. While following it never jumps: it stops at ledges, walls and other enemies. It won't walk off a ledge, but if you get within 4 tiles of it (horizontally) while it's backed up to one, it jumps backwards off the edge to escape (`SKELETON_LEDGE_PANIC_DISTANCE`). If it backs into a wall or another enemy, it jumps backwards (3 tiles high) to try to clear it, which can carry it off a ledge by accident. It jumps at most once every 2s (`SKELETON_JUMP_COOLDOWN`). If terrain stops a jump, it remembers that spot and won't jump there again while the tiles that blocked it are still standing; break one and it will try again. A jump blocked by an enemy isn't remembered, since enemies move. So you can still corner it against a tall wall. When you're level with its bow, or within 2 tiles above or below that (`SKELETON_AIM_BUFFER`), it stops, draws for 0.5s (`SKELETON_DRAW_TIME`, your warning), and fires. After each shot it waits 2s (`SKELETON_SHOOT_COOLDOWN`) before drawing again. It aims at your standing height, so crouching ducks the arrow. Defeat it with a stomp or a strike; it bursts into bone fragments instead of leaving an exploding body.
 - **Frog** (1 HP): one tile big, in a tiny helmet with a spike on top. Don't stomp on it: the spike costs you 1 heart and the frog is unharmed. It notices and chases you just like a zombie, ledges or not, but only moves by hopping: 3 tiles high (`FROG_HOP_HEIGHT`), so it climbs ledges you can't jump to, and nearly 5 tiles along. It can't steer in the air, and sits for 0.75s between hops (`FROG_REST_TIME`), so walk under it or stand still and let it sail over, then hit it where it lands. Taking off in water, it leaps 6 tiles or more (`FROG_WATER_HOP_HEIGHT`). Where the ceiling is too low to hop, it slowly scoots along instead (`FROG_SCOOT_SPEED`). On every hop its spike destroys the first tile it bumps overhead. Tiles beside or under it are safe, so a wall too high to hop still stops it. Metal and TNT withstand it. These tiles don't count toward "Tiles destroyed". When it isn't chasing it makes small hops, staying off ledges but happily dropping into water. Skeleton arrows pass over it unless it's in mid-hop. Defeat it with a sword strike (arrows, spikes and blasts work too); it bursts instead of leaving an exploding body.
@@ -93,8 +94,17 @@ For debugging, the HUD shows the door's tile position (its top-left cell) and ho
 - **Swimming:** in water at least 32px deep (`SWIM_MIN_DEPTH`, half your height), each press of **Space** is a stroke that lifts you about 1.25 tiles (`SWIM_STROKE_SPEED`), and you sink slowly between strokes. With your head above water a press is a full jump, so you can leap out. The cat does a breaststroke with each press and treads water in between. Let go of **A / D** and you coast to a stop in about half a second (`SWIM_DRAG`).
 - In water, gravity is weaker (`WATER_GRAVITY`) and nothing sinks faster than 150 px/s (`WATER_SINK_SPEED`), so jumps from deep water go higher and falls into it are cushioned. This applies to you and to walking enemies; bodies, TNT and spikes still fall normally.
 - With the grid on (**G**), everything with water at its feet shows the depth, the current's speed (negative is left) and an arrow for the push.
-- `game/water.py` simulates 8px cells that each hold an amount of water. Still water isn't simulated, so it costs nothing until a tile next to it changes. A very large flood slows down rather than lowering the frame rate (`WATER_CELL_BUDGET`).
+- `game/liquid.py` simulates 8px cells that each hold an amount of water. Still water isn't simulated, so it costs nothing until a tile next to it changes. A very large flood slows down rather than lowering the frame rate (`WATER_CELL_BUDGET`).
 - Tuning: the `WATER_*` values in `game/settings.py`.
+
+## Lava
+
+- Up to 6 pools (`LAVA_POOLS`), each 3-5 tiles wide and 2-3 deep, more of them deeper down. A running jump clears even the widest, just.
+- It flows and settles like water, but falls 4 times slower and spreads more thickly. You can swim in it, and it carries you along, just like water. You show through it with a dark outline (`LAVA_PLAYER_OPACITY`, `LAVA_PLAYER_OUTLINE`).
+- Touching it costs 1 heart (`LAVA_DAMAGE`) and throws you upward; you can be hurt again once you stop flashing. It hurts every kind of enemy too, and a body it leaves still explodes, which can blow the pool open. Falling lava burns as well; thin films don't.
+- Where lava meets water, the lava's tile turns to ordinary breakable stone, so the two never mix. Trickles just fizzle away (`LAVA_STONE_MIN`), and stone never forms on you, enemies, bodies, spikes, ladders, moving TNT or the exit door.
+- Bats keep out of it, and frogs won't hop into it while idle. Zombies and frogs that are chasing you don't look where they're going. Skeletons stop at the edge unless you corner them.
+- It runs on the same simulation as water (`LAVA` in `game/liquid.py`). Tuning: the `LAVA_*` values in `game/settings.py`.
 
 ## Music
 

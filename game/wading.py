@@ -1,5 +1,6 @@
-"""How the water around a body affects it. The player and every enemy have a Wading; the game
-refreshes it each frame, after the water has moved."""
+"""How the water or lava around a body affects it: both push, slow and float it the same way, so
+"water" here means either. The player and every enemy have a Wading; the game refreshes it each
+frame, after the liquids have moved."""
 
 import pygame
 
@@ -15,8 +16,8 @@ class Wading:
         self.in_water = False  # deep enough to count (WATER_MIN_DEPTH)
         self.flow = 0.0        # px/s the water around it is moving: negative left, positive right
 
-    def update(self, rect: pygame.Rect, water):
-        self.depth, flow = water.sense(rect)
+    def update(self, rect: pygame.Rect, liquids):
+        self.depth, flow = max((liquid.sense(rect) for liquid in liquids), key=lambda sensed: sensed[0])  # the deepest
         # Leaving takes a little less depth than entering, so ripples don't flicker the state
         limit = WATER_MIN_DEPTH - WATER_EXIT_MARGIN if self.in_water else WATER_MIN_DEPTH
         self.in_water = self.depth >= limit

@@ -5,7 +5,7 @@ swoops straight down at them once it's nearly overhead. After touching the playe
 flutters back up for a moment before coming round again. With rock in the way, it
 follows a path through the open tiles until it can see the player again.
 
-It hates water: about to touch some, it backs off the same way and then tries again. If it
+It hates water and lava: about to touch some, it backs off the same way and then tries again. If it
 ends up in water anyway, it gets out before doing anything else.
 """
 
@@ -120,7 +120,7 @@ class Bat(Enemy):
         if speed < 1:
             return False
         ahead = self.vel * (dt + speed / (2 * BAT_ACCEL))  # this frame's move plus its stopping distance
-        return level.water.sense(self.rect.move(round(ahead.x), math.ceil(ahead.y)))[0] > 0
+        return level.liquid_depth(self.rect.move(round(ahead.x), math.ceil(ahead.y))) > 0
 
     def _way_out_of_water(self, dt, level, me: pygame.Vector2) -> pygame.Vector2 | None:
         """Where to fly to get out when rock overhead stops it going straight up, as in a flooded
@@ -135,7 +135,7 @@ class Bat(Enemy):
 
             def dry(cell):
                 body.center = level.cell_rect(*cell).center
-                return level.water.sense(body)[0] <= 0
+                return level.liquid_depth(body) <= 0
 
             self.way_out = self._search(level, (int(me.x // TILE), int(me.y // TILE)), dry)
         return self._next_waypoint(self.way_out, me)
