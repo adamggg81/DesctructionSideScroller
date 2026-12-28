@@ -10,8 +10,10 @@ falls with normal physics until it lands, then goes back to moving by cells.
 
 Far from the player it sleeps. Nearer, it wanders, keeping to rock and its own tunnels rather than breaking
 into caves. When it has dug all it can that way, it sets off for the nearest fresh rock, across caves if
-need be, and it can climb the walls and ceiling of a mole-dug hollow to get there. If they set foot in any mole's tunnel close by, it chases them, by whichever way is quickest: digging, or along open tunnels and
-cave floors. It can't climb in the open, so to reach a ledge it goes up through the rock.
+need be, and it can climb the walls and ceiling of a mole-dug hollow to get there. It keeps out of lava,
+and may dig around pools and pockets of lava or water, or carelessly let one out (MOLE_LIQUID_CAUTION). If
+they set foot in any mole's tunnel close by, it stops caring about either and chases them, by
+whichever way is quickest: digging, or along open tunnels and cave floors. It can't climb in the open, so to reach a ledge it goes up through the rock.
 """
 
 import functools
@@ -23,7 +25,8 @@ import pygame
 
 from ..settings import (
     MOLE_ACTIVE_RANGE, MOLE_BORED_TIME, MOLE_CHASE_IN_TUNNELS, MOLE_CHASE_RANGE, MOLE_DIG_TIME_DIRT,
-    MOLE_DIG_TIME_STONE, MOLE_EMERGE_TIME, MOLE_GIVE_UP_RANGE, MOLE_HITBOX, MOLE_REST_TIME, MOLE_SPEED, MOLE_TURN_CHANCE, TILE,
+    MOLE_DIG_TIME_STONE, MOLE_EMERGE_TIME, MOLE_GIVE_UP_RANGE, MOLE_HITBOX, MOLE_LIQUID_CAUTION, MOLE_REST_TIME,
+    MOLE_SPEED, MOLE_TURN_CHANCE, TILE,
 )
 from ..tiles import DIRT, EMPTY, STONE
 from .base import Enemy
@@ -66,6 +69,7 @@ class Mole(Enemy):
         self.chasing = False
         self.bored = 0.0          # s it has been awake and wandering since it last dug anything
         self.outing = None        # the cell of fresh rock it's off to, having run out where it was
+        self.careless = False     # True on an outing that may dig into lava or water on the way
         self.climbing = False     # True on an outing, or planning one: it can hold on to any rock it touches
         self.avoid = None         # the cell another enemy just kept it out of: its next route goes around
         self.wait = 0.0           # s until it looks for a route again, when it's as close as it can get
@@ -161,6 +165,7 @@ class Mole(Enemy):
         if self.outing is None and self.bored >= MOLE_BORED_TIME:
             self.bored = 0.0  # if there's nowhere to go, it's a while before it looks again
             self.climbing = True
+            self.careless = random.random() >= MOLE_LIQUID_CAUTION
             self.outing = self.find_fresh_rock(level)
         if self.outing is None:
             self.climbing = False
@@ -234,6 +239,7 @@ class Mole(Enemy):
                 nxt = cell[0] + dc, cell[1] + dr
                 tile = level.get(*nxt)
                 if (nxt in done or nxt == self.avoid or (tile != EMPTY and tile not in DIG_TIMES)
+                        or self.shuns(level, nxt, tile)
                         or max(abs(nxt[0] - start[0]), abs(nxt[1] - start[1])) > MOLE_GIVE_UP_RANGE):
                     continue
                 if tile != EMPTY and dr != 1 and not falling and self.would_fall(level, cell, [*dug, nxt]):
@@ -301,6 +307,27 @@ class Mole(Enemy):
                     reached.append(nxt)
         self.tunnel.update(reached)
 
+    def by_liquid(self, level, cell: tuple[int, int], tile: int) -> bool:
+        """The cell is solid (`tile`) and digging it out would let in lava or water from right beside
+        it, or it's open and has lava in it. Open water is harmless, and once it's in some, so is more."""
+        if tile == EMPTY:
+            return level.lava in level.liquids and level.lava.touches(level.cell_rect(*cell))
+        rects = [level.cell_rect(*c) for c in ((cell[0] + dc, cell[1] + dr) for dc, dr in DIRECTIONS)
+                 if level.get(*c) == EMPTY]
+        return any(liquid.touches(rect) for rect in rects for liquid in level.liquids
+                   if liquid is level.lava or not level.water.touches(self.rect))
+
+    def shuns(self, level, cell: tuple[int, int], tile: int) -> bool:
+        """It won't plan a route through the cell, because of lava or water."""
+        if self.chasing or self.careless and tile != EMPTY:
+            return False
+        return self.by_liquid(level, cell, tile)
+
+    def risks(self, level, cell: tuple[int, int]) -> bool:
+        """Digging out the cell would let lava or water in, but this time it doesn't care."""
+        tile = level.get(*cell)
+        return tile in DIG_TIMES and self.by_liquid(level, cell, tile) and random.random() >= MOLE_LIQUID_CAUTION
+
     def choose_heading(self, level):
         """Mostly straight on, sometimes a turn, and back only from a dead end."""
         if not self.enclosed(level, self.cell):
@@ -308,11 +335,12 @@ class Mole(Enemy):
         col, row = self.cell
         back = -self.heading[0], -self.heading[1]
         cells = {d: (col + d[0], row + d[1]) for d in DIRECTIONS}
-        options = [d for d, cell in cells.items() if self.in_rock(level, cell)]
+        options = [d for d, cell in cells.items() if self.in_rock(level, cell) or self.risks(level, cell)]
         if not options or (self.bumped and options == [back]):
             # Its tunnel was blasted open, or another enemy has it penned in: anywhere it can go will do
-            options = [d for d, cell in cells.items() if level.get(*cell) in DIG_TIMES
-                       or level.get(*cell) == EMPTY and self.can_hold(level, cell)]
+            options = [d for d, cell in cells.items() if not self.by_liquid(level, cell, level.get(*cell))
+                       and (level.get(*cell) in DIG_TIMES
+                            or level.get(*cell) == EMPTY and self.can_hold(level, cell))]
         if not options:  # stranded on a ledge: step off
             options = [d for d, cell in cells.items() if d != (0, -1) and level.get(*cell) == EMPTY]
         self.bumped = False
@@ -325,6 +353,8 @@ class Mole(Enemy):
 
     def in_rock(self, level, cell: tuple[int, int]) -> bool:
         """A cell of its own tunnels, or one it can dig out without opening them into a cave."""
+        if self.by_liquid(level, cell, level.get(*cell)):
+            return False
         if level.get(*cell) == EMPTY:
             return cell in self.tunnel and self.can_hold(level, cell)
         if level.get(*cell) not in DIG_TIMES:

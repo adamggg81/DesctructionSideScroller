@@ -130,6 +130,9 @@ MOLES = 30                   # per level, each sealed inside solid rock (fewer i
 MOLE_ROCK_RADIUS = 3         # tiles of dirt or stone needed on every side of where one starts: 3 = a 7x7 block
 MOLE_SPACING = 12            # tiles kept between where they start
 MOLE_SAFE_RADIUS = 15        # tiles around the player's start kept free of them
+MOLE_LAVA_SPACING = 6        # tiles kept between where they start and any lava
+MOLE_LIQUID_CAUTION = 0.3    # 0-1: how likely a wandering mole is to turn away each time it could dig into lava or
+                             # water. 1: it never digs in, 0: it doesn't care. One that's chasing you never does
 MOLE_HITBOX = 26             # px, square: what touches you and what your sword hits. At most TILE (32). It's
                              # always drawn a full tile wide, and can turn in its tunnels at any size
 MOLE_SPEED = 80.0            # px/s through open tunnel
@@ -221,6 +224,10 @@ LAVA_POOLS = 6                  # pools dug into cave floors per level (fewer if
 LAVA_POOL_WIDTH = (3, 5)        # tiles, narrowest and widest. A running jump clears 5, but only just
 LAVA_POOL_DEPTH = (2, 3)        # tiles, shallowest and deepest
 LAVA_POOL_SPACING = 6           # tiles kept between a lava pool and any other pool, water or lava
+LAVA_POCKETS = (4, 8)           # fewest and most pockets of lava buried in the rock per level (fewer if they don't fit)
+LAVA_POCKET_WIDTH = (3, 6)      # tiles, narrowest and widest
+LAVA_POCKET_DEPTH = (2, 3)      # tiles, shallowest and deepest
+LAVA_POCKET_ROCK = 2            # tiles of dirt or stone at least, on every side of a pocket
 LAVA_SAFE_RADIUS = 12           # tiles around the player's start kept free of lava
 LAVA_STEPS_PER_SECOND = 15      # falling lava drops one cell per step (15 = 120 px/s)
 LAVA_FLOW_REACH = 4             # cells: how far along lava evens out in one step. Lower is thicker

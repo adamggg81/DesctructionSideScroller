@@ -7,7 +7,8 @@ import pygame
 
 from .liquid import LAVA, WATER, Liquid, contacts
 from .settings import (
-    GRASS_CHANCE, LAVA_POOL_DEPTH, LAVA_POOL_SPACING, LAVA_POOL_WIDTH, LAVA_POOLS, LAVA_SAFE_RADIUS, LAVA_STONE_MIN,
+    GRASS_CHANCE, LAVA_POCKET_DEPTH, LAVA_POCKET_ROCK, LAVA_POCKET_WIDTH, LAVA_POCKETS, LAVA_POOL_DEPTH,
+    LAVA_POOL_SPACING, LAVA_POOL_WIDTH, LAVA_POOLS, LAVA_SAFE_RADIUS, LAVA_STONE_MIN,
     LEVEL_COLS, LEVEL_ROOMS_H, LEVEL_ROOMS_W, LEVEL_ROWS, MOSS_CHANCE, ORE_VEINS,
     SPIKE_PIT_MAX_WIDTH, SPIKE_PITS, SPIKE_SAFE_RADIUS, SPIKE_SPACING, TILE, TNT_BURIED, TNT_ON_FLOOR,
     TNT_SAFE_RADIUS, TNT_SPACING, VINE_CHANCE, WATER_POOL_DEPTH, WATER_POOL_SPACING, WATER_POOL_WIDTH, WATER_POOLS,
@@ -284,6 +285,7 @@ class Level:
         self.lava_tiles = self._carve_pools(random.Random(self.seed ^ 0x1A7A), start, pools, LAVA_POOLS,
                                             LAVA_POOL_WIDTH, LAVA_POOL_DEPTH, LAVA_POOL_SPACING, LAVA_SAFE_RADIUS,
                                             prefer_deep=True)
+        self.lava_tiles += self._bury_lava(random.Random(self.seed ^ 0xB0B1), start, pools)
 
     def _decorate(self, rng: random.Random, veins: int = ORE_VEINS):
         """Cosmetic only: mineral deposits inside destructible tiles, and grass, moss and vines
@@ -404,6 +406,38 @@ class Level:
             dug += 1
             for c in range(col, col + width):
                 for r in range(floor, floor + depth):
+                    self._carve(c, r)
+                    tiles.append((c, r))
+        return tiles
+
+    def _bury_lava(self, rng, start, pools: list[pygame.Rect]) -> list[tuple[int, int]]:
+        """Hollow out pockets for lava inside solid rock, with at least LAVA_POCKET_ROCK tiles of dirt
+        or stone all around, so nothing gets out until something digs in. `pools` are the pools dug
+        so far, in tiles, to keep LAVA_POOL_SPACING from; the pockets are added to it.
+
+        Returns the tiles to fill.
+        """
+        edge = LAVA_POCKET_ROCK
+        spots = [(c, r) for r in range(edge + 1, self.rows - edge - 1) for c in range(edge + 1, self.cols - edge - 1)
+                 if self.grid[r][c] in (DIRT, STONE)]
+        rng.shuffle(spots)
+        count, tiles, dug = rng.randint(*LAVA_POCKETS), [], 0
+        for col, row in spots:
+            if dug >= count:
+                break
+            rect = pygame.Rect(col, row, rng.randint(*LAVA_POCKET_WIDTH), rng.randint(*LAVA_POCKET_DEPTH))
+            block = rect.inflate(edge * 2, edge * 2)
+            if (rect.inflate(LAVA_SAFE_RADIUS * 2, LAVA_SAFE_RADIUS * 2).collidepoint(start)
+                    or rect.inflate(LAVA_POOL_SPACING * 2, LAVA_POOL_SPACING * 2).collidelist(pools) != -1
+                    or not all(self.get(c, r) in (DIRT, STONE) for r in range(block.top, block.bottom)
+                               for c in range(block.left, block.right))):
+                continue
+            pools.append(rect)
+            dug += 1
+            for c in range(rect.left, rect.right):
+                for r in range(rect.top, rect.bottom):
+                    if r == rect.bottom - 1 and c in (rect.left, rect.right - 1) and rng.random() < 0.5:
+                        continue  # a bottom corner left in, so they aren't all plain boxes
                     self._carve(c, r)
                     tiles.append((c, r))
         return tiles

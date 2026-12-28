@@ -17,7 +17,7 @@ from .settings import (
     ARROW_DAMAGE, BAT_ROOM_CHANCE, CORPSE_BLAST_DAMAGE, CORPSE_BLAST_KNOCKBACK, CORPSE_BLAST_RADIUS, EXIT_COLOR, FPS,
     FROG_CROAK_GAP, FROG_ROOM_CHANCE, FROG_WATER_ROOM_CHANCE, FROG_WATER_ROOM_RANGE, LADDER_START_COUNT,
     LAVA_DAMAGE, LAVA_ENEMY_COOLDOWN, LAVA_KNOCK_UP, LAVA_PLAYER_OPACITY, LAVA_PLAYER_OUTLINE, MAX_DT,
-    MOLE_ROCK_RADIUS, MOLE_SAFE_RADIUS, MOLE_SPACING, MOLES, PLAYER_MAX_HEALTH,
+    MOLE_LAVA_SPACING, MOLE_ROCK_RADIUS, MOLE_SAFE_RADIUS, MOLE_SPACING, MOLES, PLAYER_MAX_HEALTH,
     SCREEN_HEIGHT, SCREEN_WIDTH, SKELETON_ROOM_CHANCE, SPIKE_CEILING_RUNS, SPIKE_DAMAGE, SPIKE_ENEMY_COOLDOWN,
     SPIKE_SAFE_RADIUS, STOMP_TOLERANCE, STRIKE_COOLDOWN, STRIKE_KNOCKBACK, ARROW_KNOCKBACK, TEXT_COLOR, TILE, TITLE, ZOMBIE_ROOM_CHANCE,
     TNT_BLAST_DAMAGE, TNT_BLAST_KNOCKBACK, TNT_BLAST_RADIUS, TNT_PUSH_DELAY, TNT_PUSH_SPEED,
@@ -148,7 +148,8 @@ class Game:
         return bats
 
     def spawn_moles(self) -> list[Mole]:
-        """Seal moles inside large blocks of dirt and stone, clearing just the cell each starts in."""
+        """Seal moles inside large blocks of dirt and stone, clearing just the cell each starts in.
+        They start clear of lava too, buried or not."""
         level, r = self.level, MOLE_ROCK_RADIUS
         rng = random.Random(level.seed + 3)  # its own stream, so other enemies don't shift
         spots = [(col, row) for row in range(r, level.rows - r) for col in range(r, level.cols - r)]
@@ -160,6 +161,7 @@ class Game:
                 break
             if (max(abs(col - start[0]), abs(row - start[1])) > MOLE_SAFE_RADIUS
                     and all(max(abs(col - c), abs(row - w)) > MOLE_SPACING for c, w in cells)
+                    and all(max(abs(col - c), abs(row - w)) > MOLE_LAVA_SPACING for c, w in level.lava_tiles)
                     and all(level.get(c, w) in (DIRT, STONE)
                             for w in range(row - r, row + r + 1) for c in range(col - r, col + r + 1))):
                 cells.append((col, row))
@@ -175,6 +177,7 @@ class Game:
         keep_clear = [self.player.rect.inflate(SPIKE_SAFE_RADIUS * TILE * 2, SPIKE_SAFE_RADIUS * TILE * 2),
                       self.exit_door.rect.inflate(TILE * 4, TILE * 2)]
         keep_clear += [e.rect.inflate(TILE * 4, TILE * 4) for e in self.enemies]
+        keep_clear += [self.level.cell_rect(*cell) for cell in self.level.lava_tiles]  # not inside a buried pocket
         runs = 0 if self.level.test_name else SPIKE_CEILING_RUNS  # a test level places its own
         spikes = place_spikes(self.level, rng, runs, keep_clear)
         spikes += [Spike(col, row, CEILING) for col, row in self.level.ceiling_spikes]

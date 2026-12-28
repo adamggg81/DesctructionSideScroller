@@ -35,19 +35,20 @@ pygame-ce is used because the original `pygame` package has no build for Python 
 
 Small hand-made levels for playtesting specific situations, defined as ASCII maps in `game/test_levels.py`. Load one with the number keys in game (**0** goes back to random levels, **R** restarts the current one), or start in one with `.venv\Scripts\python main.py --test 2` (or `--test snag_tiles`; `--help` lists them). The newest is first. The number keys only go up to 9, so load the later ones by name.
 
-1. `lava`: a lava pool to drain, water to drop into lava, lava to drop into water, the two side by side, and enemies beyond a lava pool.
-2. `wall_detour`: a bat behind a wall has to fly down and under it to reach you.
-3. `crazy_tnt`: rows of TNT right next to you.
-4. `snag_tiles`: single tiles and short pillars at the bat's hover height (the bat used to get stuck on these).
-5. `wake_range`: bats 6, 9 and 14 tiles away, and one up a shaft too high above you to wake until you climb.
-6. `strike_reach`: bats overhead in a tall room for practicing up-strikes, and a nook with a 1-tile roof that strikes must not reach through.
-7. `winding_tunnel`: a bat in a sealed cave above you, joined to your room only by a winding 1-tile tunnel.
-8. `mixed`: bats with a zombie, a skeleton, TNT and spikes.
-9. `water`: a pool to drain through its wall, one overhead to break from below, and one with TNT against its wall.
-10. `push`: TNT to push into another block, a hole, over spikes, out from under a stack, against a zombie and off a ledge.
-11. `mole_dig`: moles tunneling through the rock under you, around metal and TNT and through stone.
-12. `crawl`: a 1-tile tunnel, TNT under a ceiling spike, a ledge to crawl off, a flooded passage, and a tunnel with a pit in its floor.
-13. `frog`: frogs over steps, behind a 4-tile wall, beyond a 1-tile tunnel, in a pool and past a spike pit.
+1. `buried_lava`: lava sealed in the rock, over the ceiling, under the floor between two moles, and beside TNT.
+2. `lava`: a lava pool to drain, water to drop into lava, lava to drop into water, the two side by side, and enemies beyond a lava pool.
+3. `wall_detour`: a bat behind a wall has to fly down and under it to reach you.
+4. `crazy_tnt`: rows of TNT right next to you.
+5. `snag_tiles`: single tiles and short pillars at the bat's hover height (the bat used to get stuck on these).
+6. `wake_range`: bats 6, 9 and 14 tiles away, and one up a shaft too high above you to wake until you climb.
+7. `strike_reach`: bats overhead in a tall room for practicing up-strikes, and a nook with a 1-tile roof that strikes must not reach through.
+8. `winding_tunnel`: a bat in a sealed cave above you, joined to your room only by a winding 1-tile tunnel.
+9. `mixed`: bats with a zombie, a skeleton, TNT and spikes.
+10. `water`: a pool to drain through its wall, one overhead to break from below, and one with TNT against its wall.
+11. `push`: TNT to push into another block, a hole, over spikes, out from under a stack, against a zombie and off a ledge.
+12. `mole_dig`: moles tunneling through the rock under you, around metal and TNT and through stone.
+13. `crawl`: a 1-tile tunnel, TNT under a ceiling spike, a ledge to crawl off, a flooded passage, and a tunnel with a pit in its floor.
+14. `frog`: frogs over steps, behind a 4-tile wall, beyond a 1-tile tunnel, in a pool and past a spike pit.
 
 The map legend is at the top of `game/test_levels.py`: one character per tile (`.` open, `#` dirt, `S` stone, `M` metal, `T` TNT, `^`/`v` floor/ceiling spikes, `P` player, `E` exit door, `Z` zombie, `K` skeleton, `F` frog, `B` bat, `D` mole, `~` water, `L` lava). Maps get a metal border and are padded to at least a screen. Test levels place only what their map shows: no random enemies, ceiling spikes or TNT. To add one, put it at the front of `LEVELS`: it gets number key 1 and the others move up one.
 
@@ -74,7 +75,7 @@ For debugging, the HUD shows the door's tile position (its top-left cell) and ho
 - **Bat** (1 HP): hangs upside down from a cave ceiling, asleep. It wakes with a squeak when you pass underneath it, within 8 tiles sideways (`BAT_WAKE_RANGE`) and no more than 7 tiles below (`BAT_WAKE_MAX_DEPTH`, so it doesn't wake through several floors of rock), or when the tile it hangs from is destroyed. Once awake it flies (no gravity) and chases you forever, a little slower than you run (`BAT_SPEED`). It heads for a spot 3 tiles above your head (`BAT_HOVER_HEIGHT`, lower if a ceiling is in the way), and once it's within 1.5 tiles of you sideways (`BAT_DIVE_RANGE`) it swoops straight down at you. After touching you it flutters back up for 0.6s (`BAT_RETREAT_TIME`) before coming round again. It does the same when it's about to touch water, so it keeps dipping toward you while you're in a pool without following you in. If water catches it anyway, it wakes up and gets out first, by the nearest way if there's rock overhead. Waterfalls don't bother it. When rock blocks its line to you, it flies a path through open tiles, searched up to 30 tiles out (`BAT_PATH_RANGE`). Defeat it with a stomp, a strike or a skeleton's arrow; it bursts instead of leaving an exploding body.
 - **Mole** (1 HP): lives inside solid rock and digs 1-tile tunnels through it, wandering without breaking into caves. Once it has gone 3s without digging anything (`MOLE_BORED_TIME`), it sets off for the nearest fresh rock, breaking out and crossing open caves if that's the quickest way, and climbing the walls and ceilings of hollows that moles have dug. If you step into a tile that any mole dug while you're within 8 tiles of it, even through rock (`MOLE_CHASE_RANGE`), its eyes turn red and it chases you by the quickest way, digging or using open tunnels and cave floors. It keeps chasing after you leave the tunnels, until you're more than 14 tiles away (`MOLE_GIVE_UP_RANGE`). Set `MOLE_CHASE_IN_TUNNELS` to `False` to have it chase you anywhere within range. It can't climb in the open while chasing. After touching you it stops for 0.8s (`MOLE_REST_TIME`). If it digs the floor out from under you, landing on it hurts you: it can't be stomped for 0.5s after that (`MOLE_EMERGE_TIME`). More than 20 tiles from you it sleeps (`MOLE_ACTIVE_RANGE`). Dirt takes 0.35s a tile and stone 0.9s (`MOLE_DIG_TIME_DIRT`, `MOLE_DIG_TIME_STONE`); it can't dig metal or TNT. It moves a whole tile at a time and clings to its tunnels, so gravity and currents don't move it, but it falls if the rock around it is destroyed, or if it crosses a hole that no mole dug. So you can dig up into its tunnel to drop it out, though it will hurt you if it lands on you. Its hitbox is a 26px square (`MOLE_HITBOX`). Defeat it with a stomp, a strike or an arrow. Tiles it digs don't count toward "Tiles destroyed".
 - **Arrows** fly level forever and stop at the first thing they hit: you lose 1 heart, a zombie takes 1 damage, and a tile breaks (metal throws sparks instead). Arrows pass through skeletons. A skeleton keeps shooting while you're behind a wall, so it can dig its way through to you. Tuning: `ARROW_SPEED`, `ARROW_DAMAGE`, `ARROW_HEIGHT`. About 1 shot in 5 (`SKELETON_EXPLOSIVE_CHANCE`) is a **flashing arrow**, which already flashes while the bow is drawn. It explodes on the first thing it hits, with the same blast as a zombie's body (`CORPSE_BLAST_RADIUS`). That blast hurts skeletons too, including the one that fired it if it's close enough.
-- Each room other than the start rolls separately for a zombie (70%) and a skeleton (40%, `SKELETON_ROOM_CHANCE`), so a room can have both. Frogs are rolled separately too: 40% (`FROG_ROOM_CHANCE`), or 85% in a room with a pool (`FROG_WATER_ROOM_CHANCE`). Half the rooms (`BAT_ROOM_CHANCE`) also get a bat on the ceiling. Up to 30 moles (`MOLES`) start sealed in solid blocks of rock at least 7x7 tiles (`MOLE_ROCK_RADIUS`), more than 15 tiles from your start (`MOLE_SAFE_RADIUS`).
+- Each room other than the start rolls separately for a zombie (70%) and a skeleton (40%, `SKELETON_ROOM_CHANCE`), so a room can have both. Frogs are rolled separately too: 40% (`FROG_ROOM_CHANCE`), or 85% in a room with a pool (`FROG_WATER_ROOM_CHANCE`). Half the rooms (`BAT_ROOM_CHANCE`) also get a bat on the ceiling. Up to 30 moles (`MOLES`) start sealed in solid blocks of rock at least 7x7 tiles (`MOLE_ROCK_RADIUS`), more than 15 tiles from your start (`MOLE_SAFE_RADIUS`) and more than 6 from any lava (`MOLE_LAVA_SPACING`).
 - Enemies are solid to each other: they can't walk through one another, and one that falls onto another lands on its head.
 - All enemies inherit from `Enemy` in `game/enemies/base.py`, which handles health, position, velocity, gravity and tile collision. A new enemy only needs its own `think()` (AI) and `draw()`.
 
@@ -100,10 +101,11 @@ For debugging, the HUD shows the door's tile position (its top-left cell) and ho
 ## Lava
 
 - Up to 6 pools (`LAVA_POOLS`), each 3-5 tiles wide and 2-3 deep, more of them deeper down. A running jump clears even the widest, just.
+- Another 4-8 pockets (`LAVA_POCKETS`) are buried in the rock where moles live, with at least 2 tiles of dirt or stone all around (`LAVA_POCKET_ROCK`). They stay put until you, a blast or a mole breaks in.
 - It flows and settles like water, but falls 4 times slower and spreads more thickly. You can swim in it, and it carries you along, just like water. You show through it with a dark outline (`LAVA_PLAYER_OPACITY`, `LAVA_PLAYER_OUTLINE`).
 - Touching it costs 1 heart (`LAVA_DAMAGE`) and throws you upward; you can be hurt again once you stop flashing. It hurts every kind of enemy too, and a body it leaves still explodes, which can blow the pool open. Falling lava burns as well; thin films don't.
 - Where lava meets water, the lava's tile turns to ordinary breakable stone, so the two never mix. Trickles just fizzle away (`LAVA_STONE_MIN`), and stone never forms on you, enemies, bodies, spikes, ladders, moving TNT or the exit door.
-- Bats keep out of it, and frogs won't hop into it while idle. Zombies and frogs that are chasing you don't look where they're going. Skeletons stop at the edge unless you corner them.
+- Bats keep out of it, and frogs won't hop into it while idle. Zombies and frogs that are chasing you don't look where they're going. Skeletons stop at the edge unless you corner them. Moles start more than 6 tiles from any lava (`MOLE_LAVA_SPACING`), but a wandering one can dig into a pocket or pool, let the lava out and die. `MOLE_LIQUID_CAUTION` is how likely it is to turn away each time, from lava or water alike: 1 is never digging in, 0 is not caring. One that's chasing you doesn't care.
 - It runs on the same simulation as water (`LAVA` in `game/liquid.py`). Tuning: the `LAVA_*` values in `game/settings.py`.
 
 ## Music
