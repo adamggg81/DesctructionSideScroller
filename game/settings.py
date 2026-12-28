@@ -260,6 +260,20 @@ STRIKE_VERTICAL_REACH = 1.5         # tiles above the head / below the feet an u
 STRIKE_VERTICAL_VISUAL_REACH = 0.75  # tiles past the head / feet the up/down sword tip is drawn (visual only)
 STRIKE_KNOCKBACK = 300.0  # sideways speed a sideways strike adds to the enemies it hits (up/down strikes add none)
 
+# --------------------------------------------------------------------- gamepad
+# Buttons for each action, named by position as on an Xbox pad: a = bottom, b = right, x = left,
+# y = top (on a SNES-style pad those are labeled B, A, Y, X). Others: leftshoulder, rightshoulder,
+# back (Select), start, leftstick, rightstick. The d-pad or left stick always moves.
+GAMEPAD_BUTTONS = {
+    "jump": ("a",),
+    "strike": ("x",),
+    "ladder": ("y",),
+    "crouch": ("leftshoulder", "rightshoulder"),
+    "restart": ("start",),            # new level, once you've won or died...
+    "restart_modifier": ("back",),    # ...or any time while also holding this, so a stray press can't lose a level
+}
+GAMEPAD_DEADZONE = 0.5  # 0-1, how far a stick must be pushed to count
+
 # ---------------------------------------------------------------------- camera
 CAMERA_DEADZONE_W = 96
 CAMERA_DEADZONE_H = 64

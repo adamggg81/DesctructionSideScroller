@@ -31,6 +31,19 @@ pygame-ce is used because the original `pygame` package has no build for Python 
 - **1-9**: load a test level; **0**: back to random levels (see Test levels below)
 - **Esc**: quit
 
+### Gamepad
+
+A game controller works alongside the keyboard, and can be plugged in at any time. Button names are for a SNES-style pad, with the Xbox button in the same position in brackets:
+
+- **D-pad** or left stick: move, climb, and aim strikes up or down. **Up** in the exit door wins the level
+- **B** (A): jump / swim
+- **Y** (X): swing the sword
+- **X** (Y): place a ladder
+- **L** or **R**: crouch
+- **Start**: new level (or restart the test level) after winning or dying. Hold **Select** and press **Start** to do it any time
+
+Change the buttons with `GAMEPAD_BUTTONS` in `game/settings.py`. Muting, the grid, picking test levels and quitting are keyboard only.
+
 ## Test levels
 
 Small hand-made levels for playtesting specific situations, defined as ASCII maps in `game/test_levels.py`. Load one with the number keys in game (**0** goes back to random levels, **R** restarts the current one), or start in one with `.venv\Scripts\python main.py --test 2` (or `--test snag_tiles`; `--help` lists them). The newest is first. The number keys only go up to 9, so load the later ones by name.

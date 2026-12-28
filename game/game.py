@@ -7,6 +7,7 @@ import pygame
 from .camera import Camera
 from .effects import Effects
 from .exit_door import ExitDoor
+from .gamepad import Gamepad
 from .ladder import Ladder
 from .music import Music
 from .sfx import Sfx
@@ -45,6 +46,7 @@ class Game:
         self.running = True
         self.music = Music()
         self.sfx = Sfx()
+        self.gamepad = Gamepad()
         self.test = test
         self.new_level()
 
@@ -220,22 +222,51 @@ class Game:
                     self.music.toggle_mute()
                 elif self.won:
                     continue
-                elif event.key in EXIT_KEYS and not self.player.dead and self.exit_door.contains(self.player.rect):
-                    self.won = True
+                elif event.key in EXIT_KEYS:
+                    self.try_exit()
                 elif event.key in JUMP_KEYS:
                     self.player.press_jump()
             elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 3 and not self.won:
                 self.place_ladder()
             elif event.type == pygame.KEYUP and event.key in JUMP_KEYS:
                 self.player.release_jump()
+        self.handle_gamepad()
+
+    def handle_gamepad(self):
+        """Gamepad button presses. Held ones (move, crouch, strike) are read in update()."""
+        pad = self.gamepad
+        pad.poll()
+        if "restart" in pad.pressed and (self.won or self.player.dead or "restart_modifier" in pad.held):
+            self.new_level()
+            return
+        if "jump" in pad.released:
+            self.player.release_jump()
+        if self.won:
+            return
+        if "up" in pad.pressed:
+            self.try_exit()
+        if "jump" in pad.pressed:
+            self.player.press_jump()
+        if "ladder" in pad.pressed:
+            self.place_ladder()
+
+    def try_exit(self):
+        """Win the level, if standing in the exit door."""
+        if not self.player.dead and self.exit_door.contains(self.player.rect):
+            self.won = True
 
     def update(self, dt: float):
         if self.won:
             return
         keys = pygame.key.get_pressed()
-        move = (keys[pygame.K_d] or keys[pygame.K_RIGHT]) - (keys[pygame.K_a] or keys[pygame.K_LEFT])
-        crouch = keys[pygame.K_LSHIFT] or keys[pygame.K_RSHIFT]
-        climb = (keys[pygame.K_s] or keys[pygame.K_DOWN]) - (keys[pygame.K_w] or keys[pygame.K_UP])
+        pad = self.gamepad.held
+        left = keys[pygame.K_a] or keys[pygame.K_LEFT] or "left" in pad
+        right = keys[pygame.K_d] or keys[pygame.K_RIGHT] or "right" in pad
+        up = keys[pygame.K_w] or keys[pygame.K_UP] or "up" in pad
+        down = keys[pygame.K_s] or keys[pygame.K_DOWN] or "down" in pad
+        move = right - left
+        crouch = keys[pygame.K_LSHIFT] or keys[pygame.K_RSHIFT] or "crouch" in pad
+        climb = down - up
         self.push_tnt(dt, 0 if crouch or self.player.crouching else move)
         falling_tnt = [t.rect for t in self.tnts if not t.in_grid]
         self.player.update(dt, move, self.level, crouch, climb, self.ladders, falling_tnt)
@@ -276,11 +307,11 @@ class Game:
         self.corpses = [c for c in self.corpses if not c.exploded]
 
         self.strike_cooldown -= dt
-        wants_strike = keys[pygame.K_j] or pygame.mouse.get_pressed()[0]
+        wants_strike = keys[pygame.K_j] or pygame.mouse.get_pressed()[0] or "strike" in pad
         if wants_strike and self.strike_cooldown <= 0 and not self.player.dead:
-            if keys[pygame.K_w] or keys[pygame.K_UP]:
+            if up:
                 direction = "up"
-            elif keys[pygame.K_s] or keys[pygame.K_DOWN]:
+            elif down:
                 direction = "down"
             else:
                 direction = "right" if self.player.facing > 0 else "left"
@@ -713,6 +744,8 @@ class Game:
             "Right-click: place ladder   hold W/S at a ladder: climb   SPACE: jump off   W/UP at door: exit",
             f"1-{min(9, len(test_levels.LEVELS))}: test levels (R restarts one)   0: back to random levels   M mute",
         ]
+        if self.gamepad.connected:  # SNES-style button names
+            controls.append("Gamepad: B jump   Y strike   X ladder   L/R crouch   Up at door: exit   Select+Start: new level")
         for i, text in enumerate(controls):
             self._text(text, (10, SCREEN_HEIGHT - 4 - 20 * (len(controls) - i)), alpha=170)
         fps = f"{self.clock.get_fps():.0f} FPS"
@@ -729,7 +762,8 @@ class Game:
         self.screen.blit(overlay, (0, 0))
         title = self.big_font.render(text, True, color)
         self.screen.blit(title, title.get_rect(center=(SCREEN_WIDTH / 2, SCREEN_HEIGHT / 2 - 20)))
-        sub = "Press R to restart the test level" if self.level.test_name else "Press R for a new level"
+        button = "R or Start" if self.gamepad.connected else "R"
+        sub = f"Press {button} " + ("to restart the test level" if self.level.test_name else "for a new level")
         self._text(sub, (SCREEN_WIDTH / 2 - self.font.size(sub)[0] / 2, SCREEN_HEIGHT / 2 + 25))
 
     def _exit_hint(self) -> str:
