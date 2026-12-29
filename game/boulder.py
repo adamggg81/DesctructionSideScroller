@@ -3,7 +3,8 @@ enemies, until it runs out of speed. Then it's an ordinary block that can be pus
 
 Rolling: it keeps its sideways speed while it falls, and any floor it lands on just carries it.
 Hitting terrain sideways turns it around, minus BOULDER_BOUNCE_LOSS of its speed, and BOULDER_FRICTION
-slows it along the floor. The game resolves what it hits (see Game.roll_boulders).
+slows it along the floor. Boulders that meet swap speeds, like equally heavy balls: one at
+rest is set rolling again, and the one that hit it stops. One that lands on another rolls along on top of it. The game resolves what it hits (see Game.roll_boulders).
 
 Stopping: a solid block has to line up with the grid. So once it's down to BOULDER_CREEP_SPEED it
 slows no further, but creeps on, harmless by now, to the next column edge. There it becomes a
@@ -18,7 +19,7 @@ import pygame
 from .enemies.base import PhysicsBody
 from .push_block import PushBlock
 from .settings import BOULDER_BOUNCE_LOSS, BOULDER_CREEP_SPEED, BOULDER_FRICTION, BOULDER_SPEED_X, TILE
-from .tiles import BOULDER
+from .tiles import BOULDER, EMPTY
 
 ROCK = (128, 112, 98)
 ROCK_DARK = (62, 52, 46)
@@ -39,6 +40,7 @@ class Boulder(PhysicsBody, PushBlock):
         self.on_ground = False
         self.rolling = vel_x != 0
         self.in_grid = not self.rolling
+        self.bumped = False  # hit another moving boulder this frame, hard enough to hear
         self.struck = None  # rect of the terrain it hit this frame, if it hit hard enough to do damage
 
     @property
@@ -49,9 +51,11 @@ class Boulder(PhysicsBody, PushBlock):
     def dangerous(self) -> bool:
         return self.rolling and abs(self.vel.x) > BOULDER_CREEP_SPEED
 
-    def roll(self, dt: float, level):
-        """Move for one frame. Sets `struck`, and turns into a resting block when it runs out of speed."""
-        self.struck = None
+    def roll(self, dt: float, level, others=()):
+        """Move for one frame. `others` are all the boulders, which it can run into.
+        Sets `struck` and `bumped`, and turns into a resting block when it runs out of speed."""
+        self.struck, self.bumped = None, False
+        blockers = [b.rect for b in others if b is not self and not b.in_grid]
         direction, speed = self.direction, abs(self.vel.x)
         if self.on_ground:
             speed -= BOULDER_FRICTION * dt
@@ -60,24 +64,74 @@ class Boulder(PhysicsBody, PushBlock):
         self.vel.x = direction * speed
 
         was_on_ground, before_x, before_y = self.on_ground, *self.rect.topleft
-        self.apply_physics(dt, level)
+        self.apply_physics(dt, level, blockers)
         edge = self._column_edge(before_x)
         # Judged by its height, not on_ground: that's already off if it ended up exactly over the hole
         if was_on_ground and self.rect.y == before_y and edge is not None:
-            self._drop_into_hole(edge, direction, level)
+            self._drop_into_hole(edge, direction, level, blockers)
 
-        if self.hit_wall:
+        ahead = self.rect.move(direction, 0)
+        if self.hit_wall and ahead.collidelist(self.terrain_hits) == -1:
+            self.vel.x = direction * speed
+            other = next((b for b in others if b is not self and not b.in_grid and ahead.colliderect(b.rect)
+                          and not self.rect.colliderect(b.rect)), None)
+            if other:
+                self._bump(other, level)
+        elif self.hit_wall:
+            resting = None  # a boulder at rest, if that's what it hit
             if not creeping:
                 # Hit two at once, in mid-fall: the one it hit most squarely
-                self.struck = max(self.terrain_hits, key=lambda r: r.clip(self.rect.move(direction, 0)).height)
-                speed = max(speed * (1 - BOULDER_BOUNCE_LOSS), BOULDER_CREEP_SPEED)
-            self.vel.x = -direction * speed
+                self.struck = max(self.terrain_hits, key=lambda r: r.clip(ahead).height)
+                # `cell` too: while it's being pushed, it also fills the one it's heading for
+                resting = next((b for b in others if b.in_grid and (
+                    b.rect.colliderect(self.struck) or level.cell_rect(*b.cell) == self.struck)), None)
+            if resting:
+                self.struck = None
+                self.vel.x = direction * speed
+                self._bump(resting, level)
+            else:
+                if not creeping:
+                    speed = max(speed * (1 - BOULDER_BOUNCE_LOSS), BOULDER_CREEP_SPEED)
+                self.vel.x = -direction * speed
         if abs(self.vel.x) <= BOULDER_CREEP_SPEED:
             if self.rect.x % TILE == 0:
                 self._stop(self.rect.x)
             elif creeping and edge is not None:
                 self._stop(edge)
         self.col = self.rect.centerx // TILE
+
+    def _bump(self, other: "Boulder", level):
+        """Hit another boulder: they swap velocities, each losing BOULDER_BOUNCE_LOSS. One at rest
+        starts rolling with this one's speed, and this one is left with none, so it stops."""
+        mine, theirs = self.vel.x, other.vel.x
+        if (mine - theirs) * self.direction < 1:
+            return  # only touching: it isn't catching up
+        self.bumped = self.dangerous or other.dangerous
+
+        def after(vel_x):
+            speed = max(abs(vel_x) * (1 - BOULDER_BOUNCE_LOSS), BOULDER_CREEP_SPEED)
+            return math.copysign(speed, vel_x)
+
+        if not other.rolling:
+            other._start_rolling(level)
+        other.vel.x = after(mine)
+        self.vel.x = after(theirs) if theirs else self.direction * BOULDER_CREEP_SPEED
+
+    def _start_rolling(self, level):
+        """Leave the grid, also from halfway through a push. The caller sets the sideways speed."""
+        self.on_ground = self.in_grid
+        self.pos.update(self.rect.topleft)
+        self.vel.update(0, 0 if self.in_grid else self.vel_y)
+        if self.in_grid:
+            col, row = self.cell
+            level.set(col, row, EMPTY)
+            if self.slide_dir:  # let water and lava back into the part of the cell it was leaving
+                for liquid in level.liquids:
+                    liquid.tile_changed(col - self.slide_dir, row)
+                level.sliding = [r for r in level.sliding if r is not self.rect]
+                self.slide_dir = 0
+        self.in_grid = False
+        self.rolling = True
 
     def _column_edge(self, before_x: int) -> int | None:
         """The x at which it was exactly in one column during this frame's move, if there was one."""
@@ -88,12 +142,13 @@ class Boulder(PhysicsBody, PushBlock):
         edge = -(-x // TILE) * TILE
         return edge if edge < before_x else None
 
-    def _drop_into_hole(self, edge: int, direction: int, level):
+    def _drop_into_hole(self, edge: int, direction: int, level, blockers):
         """Fall into a 1-wide hole it just rolled onto. It fits so exactly that at any real speed
         it would otherwise skip across, except now and then by luck."""
         inside = pygame.Rect(edge, self.rect.y + 1, TILE, TILE)
         beyond = edge // TILE + direction, self.rect.bottom // TILE
-        if level.is_solid(*beyond) and not level.solid_rects(inside):  # a wider hole needs no help
+        if (level.is_solid(*beyond) and not level.solid_rects(inside)
+                and inside.collidelist(blockers) == -1):  # a wider hole needs no help
             self.rect.topleft = inside.topleft
             self.pos.update(self.rect.topleft)
             self.on_ground = False

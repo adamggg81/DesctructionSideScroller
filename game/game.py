@@ -535,13 +535,16 @@ class Game:
 
     def roll_boulders(self, dt: float):
         """Move the rolling boulders. Each breaks the terrain that turns it around, lights TNT, smashes
-        spikes, and hurts anyone it touches, from any side. Bodies don't slow it down."""
+        spikes, bounces off other boulders, and hurts anyone it touches, from any side. Bodies don't
+        slow it down."""
         player = self.player
         for boulder in self.boulders:
             if not boulder.rolling:
                 continue
             heading = boulder.direction  # which way it knocks whoever it hits, even if it bounces now
-            boulder.roll(dt, self.level)
+            boulder.roll(dt, self.level, self.boulders)
+            if boulder.bumped:
+                self.play_sound("boulder", boulder.rect.center)
             if boulder.struck:
                 self.boulder_hit(boulder.struck, heading)
             smashed = [s for s in self.spikes if s.rect.colliderect(boulder.rect)]
@@ -563,7 +566,7 @@ class Game:
                     enemy.vel.update(heading * speed_x, -speed_up)
 
     def boulder_hit(self, struck: pygame.Rect, heading: int):
-        """A boulder slammed into terrain, or into TNT or another boulder."""
+        """A boulder slammed into terrain or TNT."""
         tnt = next((t for t in self.tnts if t.in_grid and t.rect.colliderect(struck)), None)
         if tnt:
             self.ignite(tnt)
