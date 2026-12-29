@@ -7,7 +7,8 @@ import pygame
 
 from .liquid import LAVA, WATER, Liquid, contacts
 from .settings import (
-    GRASS_CHANCE, LAVA_POCKET_DEPTH, LAVA_POCKET_ROCK, LAVA_POCKET_WIDTH, LAVA_POCKETS, LAVA_POOL_DEPTH,
+    DIFFICULTY, GRASS_CHANCE, LAVA_POCKET_DEPTH, LAVA_POCKET_ROCK, LAVA_POCKET_WIDTH, LAVA_POCKETS_MAX,
+    LAVA_POCKETS_MIN, LAVA_POOL_DEPTH,
     LAVA_POOL_SPACING, LAVA_POOL_WIDTH, LAVA_POOLS, LAVA_SAFE_RADIUS, LAVA_STONE_MIN,
     LEVEL_COLS, LEVEL_ROOMS_H, LEVEL_ROOMS_W, LEVEL_ROWS, MOSS_CHANCE, ORE_VEINS,
     SPIKE_PIT_MAX_WIDTH, SPIKE_PITS, SPIKE_SAFE_RADIUS, SPIKE_SPACING, TILE, TNT_BURIED, TNT_ON_FLOOR,
@@ -29,7 +30,8 @@ PIT_HEADROOM = 3       # open rows above a spike pit or pool and its lips, so it
 
 
 class Level:
-    def __init__(self, seed: int | None = None):
+    def __init__(self, seed: int | None = None, difficulty: int = DIFFICULTY):
+        self.difficulty = difficulty
         self.seed = seed if seed is not None else random.randrange(1_000_000)
         self.cols = LEVEL_COLS
         self.rows = LEVEL_ROWS
@@ -282,7 +284,8 @@ class Level:
         start, pools = (spawn_col, floor), []
         self.water_tiles = self._carve_pools(random.Random(self.seed ^ 0xF100D), start, pools, WATER_POOLS,
                                              WATER_POOL_WIDTH, WATER_POOL_DEPTH, WATER_POOL_SPACING, WATER_SAFE_RADIUS)
-        self.lava_tiles = self._carve_pools(random.Random(self.seed ^ 0x1A7A), start, pools, LAVA_POOLS,
+        self.lava_tiles = self._carve_pools(random.Random(self.seed ^ 0x1A7A), start, pools,
+                                            round(LAVA_POOLS.at(self.difficulty)),
                                             LAVA_POOL_WIDTH, LAVA_POOL_DEPTH, LAVA_POOL_SPACING, LAVA_SAFE_RADIUS,
                                             prefer_deep=True)
         self.lava_tiles += self._bury_lava(random.Random(self.seed ^ 0xB0B1), start, pools)
@@ -421,7 +424,8 @@ class Level:
         spots = [(c, r) for r in range(edge + 1, self.rows - edge - 1) for c in range(edge + 1, self.cols - edge - 1)
                  if self.grid[r][c] in (DIRT, STONE)]
         rng.shuffle(spots)
-        count, tiles, dug = rng.randint(*LAVA_POCKETS), [], 0
+        fewest, most = (round(ramp.at(self.difficulty)) for ramp in (LAVA_POCKETS_MIN, LAVA_POCKETS_MAX))
+        count, tiles, dug = rng.randint(fewest, most), [], 0
         for col, row in spots:
             if dug >= count:
                 break

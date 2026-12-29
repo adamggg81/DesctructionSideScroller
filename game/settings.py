@@ -36,6 +36,10 @@ FROG_ROOM_CHANCE = Ramp(0.2, 0.4, until=5)
 FROG_WATER_ROOM_CHANCE = Ramp(0.45, 0.85, until=5)  # instead, if there's a pool nearby (FROG_WATER_ROOM_RANGE)
 BAT_ROOM_CHANCE = Ramp(0.25, 0.5, until=5)
 MOLES = Ramp(10, 30, until=5)                     # per level (rounded), each sealed in solid rock. Fewer if they don't fit
+LAVA_POOLS = Ramp(2, 6, since=3, until=5)         # pools dug into cave floors per level (rounded; fewer if they don't
+                                                  # fit), more of them deeper down
+LAVA_POCKETS_MIN = Ramp(2, 4, since=3, until=5)   # fewest and most pockets of lava buried in the rock per level
+LAVA_POCKETS_MAX = Ramp(4, 8, since=3, until=5)   # (rounded; fewer if they don't fit)
 
 # ---------------------------------------------------------------- grid & screen
 TILE = 32
@@ -252,11 +256,9 @@ WATER_SURFACE_COLOR = (175, 225, 250, 210)
 
 # ---------------------------------------------------------------------- lava
 # Lava uses the same simulation as water. Only what's here differs; the rest of the WATER_* values apply to both
-LAVA_POOLS = 6                  # pools dug into cave floors per level (fewer if they don't fit), more of them deeper down
 LAVA_POOL_WIDTH = (3, 5)        # tiles, narrowest and widest. A running jump clears 5, but only just
 LAVA_POOL_DEPTH = (2, 3)        # tiles, shallowest and deepest
 LAVA_POOL_SPACING = 6           # tiles kept between a lava pool and any other pool, water or lava
-LAVA_POCKETS = (4, 8)           # fewest and most pockets of lava buried in the rock per level (fewer if they don't fit)
 LAVA_POCKET_WIDTH = (3, 6)      # tiles, narrowest and widest
 LAVA_POCKET_DEPTH = (2, 3)      # tiles, shallowest and deepest
 LAVA_POCKET_ROCK = 2            # tiles of dirt or stone at least, on every side of a pocket

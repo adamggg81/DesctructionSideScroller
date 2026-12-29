@@ -57,7 +57,7 @@ class Game:
         if self.test is not None:
             self.level = Level.from_layout(test_levels.parse(self.test))
         else:
-            self.level = Level(seed)
+            self.level = Level(seed, self.difficulty)
         self.player = Player(self.level.spawn)
         self.exit_door = ExitDoor(self.level.exit_cell)
         self.won = False

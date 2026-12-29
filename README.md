@@ -96,7 +96,7 @@ For debugging, the HUD shows the door's tile position (its top-left cell) and ho
 
 ## Difficulty
 
-Difficulty is a whole number starting at 1, with no upper limit. Set the one the game starts at with `DIFFICULTY` at the top of `game/settings.py`. It controls how many enemies random levels start with; test levels always place exactly what their map shows. The HUD shows it next to the seed, since the same seed has different enemies at each difficulty (the terrain is the same).
+Difficulty is a whole number starting at 1, with no upper limit. Set the one the game starts at with `DIFFICULTY` at the top of `game/settings.py`. It controls how many enemies and how much lava random levels start with; test levels always place exactly what their map shows. The HUD shows it next to the seed, since the same seed has different enemies and lava at each difficulty (the caves, water and TNT are the same).
 
 | | 1 | 2 | 3 | 4 | 5 and up |
 |---|---|---|---|---|---|
@@ -107,6 +107,8 @@ Difficulty is a whole number starting at 1, with no upper limit. Set the one the
 | Frog in a room with a pool (`FROG_WATER_ROOM_CHANCE`) | 45% | 55% | 65% | 75% | 85% |
 | Bat (`BAT_ROOM_CHANCE`) | 25% | 31% | 38% | 44% | 50% |
 | Moles per level, at most (`MOLES`) | 10 | 15 | 20 | 25 | 30 |
+| Lava pools per level, at most (`LAVA_POOLS`) | none | none | 2 | 4 | 6 |
+| Buried lava pockets per level (`LAVA_POCKETS_MIN`, `LAVA_POCKETS_MAX`) | none | none | 2-4 | 3-6 | 4-8 |
 
 - Each of these is a `Ramp` in `game/settings.py`: it goes evenly from a start value to an end value, reached at difficulty `until`, and stays there. Nothing changes past 5 yet; raise a ramp's `until` and end value to keep it climbing.
 - To make something first show up later, give its ramp a `since`. `Ramp(0.1, 0.5, since=4, until=8)` is 0 below difficulty 4, 0.1 at 4 and 0.5 from 8 on. In code, read it with `.at(self.difficulty)`.
@@ -136,8 +138,9 @@ Difficulty is a whole number starting at 1, with no upper limit. Set the one the
 
 ## Lava
 
+- There's none until difficulty 3, and more at 4 and 5 (see Difficulty above).
 - Up to 6 pools (`LAVA_POOLS`), each 3-5 tiles wide and 2-3 deep, more of them deeper down. A running jump clears even the widest, just.
-- Another 4-8 pockets (`LAVA_POCKETS`) are buried in the rock where moles live, with at least 2 tiles of dirt or stone all around (`LAVA_POCKET_ROCK`). They stay put until you, a blast or a mole breaks in.
+- Up to 8 pockets (`LAVA_POCKETS_MIN`, `LAVA_POCKETS_MAX`) are buried in the rock where moles live, with at least 2 tiles of dirt or stone all around (`LAVA_POCKET_ROCK`). They stay put until you, a blast or a mole breaks in.
 - It flows and settles like water, but falls 4 times slower and spreads more thickly. You can swim in it, and it carries you along, just like water. You show through it with a dark outline (`LAVA_PLAYER_OPACITY`, `LAVA_PLAYER_OUTLINE`).
 - Touching it costs 1 heart (`LAVA_DAMAGE`) and throws you upward; you can be hurt again once you stop flashing. It hurts every kind of enemy too, and a body it leaves still explodes, which can blow the pool open. Falling lava burns as well; thin films don't.
 - Where lava meets water, the lava's tile turns to ordinary breakable stone, so the two never mix. Trickles just fizzle away (`LAVA_STONE_MIN`), and stone never forms on you, enemies, bodies, spikes, ladders, moving TNT or the exit door.
