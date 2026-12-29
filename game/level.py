@@ -65,6 +65,7 @@ class Level:
         level.spike_pits = layout.spike_pits
         level.ceiling_spikes = layout.ceiling_spikes
         level.tnt_cells = layout.tnt_cells
+        level.boulder_spawns = layout.boulders
         level.enemy_spawns = layout.enemies
         level.mole_tunnels = set()
         level.rooms, level.links, level.stair_steps = [], [], set()
@@ -117,7 +118,7 @@ class Level:
         """Px of water or lava, whichever is deeper, above the bottom of `rect`."""
         return max(liquid.sense(rect)[0] for liquid in self.liquids)
 
-    # Live rects of TNT blocks sliding between cells; the game keeps this current. A sliding
+    # Live rects of TNT and boulders sliding between cells; the game keeps this current. A sliding
     # block's tile is already in the cell it's heading for, so this covers the part still behind.
     sliding: list[pygame.Rect] = []
 
@@ -170,7 +171,7 @@ class Level:
         return pygame.Rect(col * TILE, row * TILE, TILE, TILE)
 
     def solid_rects(self, rect: pygame.Rect) -> list[pygame.Rect]:
-        """Rects of everything solid overlapping `rect`: cells, and TNT sliding between cells."""
+        """Rects of everything solid overlapping `rect`: cells, and blocks sliding between cells."""
         hits = []
         for row in range(rect.top // TILE, (rect.bottom - 1) // TILE + 1):
             for col in range(rect.left // TILE, (rect.right - 1) // TILE + 1):
@@ -280,6 +281,7 @@ class Level:
         self.exit_cell = self._place_exit(rng, nodes, nodes[(0, 0)])
         self.spike_pits = self._carve_pits(rng, (spawn_col, floor))
         self.tnt_cells = self._place_tnt(rng, (spawn_col, floor))
+        self.boulder_spawns = []  # (cell, direction): nothing launches boulders in random levels yet
         # Each on its own stream, and last: pools never shift anything else in the layout
         start, pools = (spawn_col, floor), []
         self.water_tiles = self._carve_pools(random.Random(self.seed ^ 0xF100D), start, pools, WATER_POOLS,

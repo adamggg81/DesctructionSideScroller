@@ -8,6 +8,10 @@ EMPTY, DIRT, STONE, METAL = 0, 1, 2, 3
 # Tnt objects draw it and handle hits on it (see tnt.py). The level draws its cell as open cave.
 TNT = 4
 
+# A boulder that has stopped rolling: solid like resting TNT, and likewise not in TILE_TYPES, which
+# also means nothing can break it (see boulder.py)
+BOULDER = 5
+
 # Ore deposits embedded in a destructible tile (Level.ore)
 NO_ORE, COPPER, GOLD, CRYSTAL = 0, 1, 2, 3
 

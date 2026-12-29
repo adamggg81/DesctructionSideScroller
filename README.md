@@ -30,6 +30,7 @@ pygame-ce is used because the original `pygame` package has no build for Python 
 - **R**: generate a new level (in a test level: restart it)
 - **1-9**: load a test level; **0**: back to random levels (see Test levels below)
 - **PageUp / PageDown**: raise / lower the difficulty and start a new level with it, for debugging (see Difficulty below)
+- **B**: drop a boulder in front of you, for debugging (see Boulders below)
 - **Esc**: quit
 
 ### Gamepad
@@ -49,23 +50,24 @@ Change the buttons with `GAMEPAD_BUTTONS` in `game/settings.py`. Muting, the gri
 
 Small hand-made levels for playtesting specific situations, defined as ASCII maps in `game/test_levels.py`. Load one with the number keys in game (**0** goes back to random levels, **R** restarts the current one), or start in one with `.venv\Scripts\python main.py --test 2` (or `--test snag_tiles`; `--help` lists them). The newest is first. The number keys only go up to 9, so load the later ones by name.
 
-1. `lava_tnt`: TNT to push into a deep lava pool, a 1-deep one and a 1-wide hole, a puddle too shallow to light it, and lava overhead to strike loose beside it.
-2. `buried_lava`: lava sealed in the rock, over the ceiling, under the floor between two moles, and beside TNT.
-3. `lava`: a lava pool to drain, water to drop into lava, lava to drop into water, the two side by side, and enemies beyond a lava pool.
-4. `wall_detour`: a bat behind a wall has to fly down and under it to reach you.
-5. `crazy_tnt`: rows of TNT right next to you.
-6. `snag_tiles`: single tiles and short pillars at the bat's hover height (the bat used to get stuck on these).
-7. `wake_range`: bats 6, 9 and 14 tiles away, and one up a shaft too high above you to wake until you climb.
-8. `strike_reach`: bats overhead in a tall room for practicing up-strikes, and a nook with a 1-tile roof that strikes must not reach through.
-9. `winding_tunnel`: a bat in a sealed cave above you, joined to your room only by a winding 1-tile tunnel.
-10. `mixed`: bats with a zombie, a skeleton, TNT and spikes.
-11. `water`: a pool to drain through its wall, one overhead to break from below, and one with TNT against its wall.
-12. `push`: TNT to push into another block, a hole, over spikes, out from under a stack, against a zombie and off a ledge.
-13. `mole_dig`: moles tunneling through the rock under you, around metal and TNT and through stone.
-14. `crawl`: a 1-tile tunnel, TNT under a ceiling spike, a ledge to crawl off, a flooded passage, and a tunnel with a pit in its floor.
-15. `frog`: frogs over steps, behind a 4-tile wall, beyond a 1-tile tunnel, in a pool and past a spike pit.
+1. `boulder`: a boulder at rest to push into a hole, and one rolling at you through two zombies and into a 1-wide hole. Farther on are steps, spikes, TNT, a pool and a metal hole to try more on: **B** drops one.
+2. `lava_tnt`: TNT to push into a deep lava pool, a 1-deep one and a 1-wide hole, a puddle too shallow to light it, and lava overhead to strike loose beside it.
+3. `buried_lava`: lava sealed in the rock, over the ceiling, under the floor between two moles, and beside TNT.
+4. `lava`: a lava pool to drain, water to drop into lava, lava to drop into water, the two side by side, and enemies beyond a lava pool.
+5. `wall_detour`: a bat behind a wall has to fly down and under it to reach you.
+6. `crazy_tnt`: rows of TNT right next to you.
+7. `snag_tiles`: single tiles and short pillars at the bat's hover height (the bat used to get stuck on these).
+8. `wake_range`: bats 6, 9 and 14 tiles away, and one up a shaft too high above you to wake until you climb.
+9. `strike_reach`: bats overhead in a tall room for practicing up-strikes, and a nook with a 1-tile roof that strikes must not reach through.
+10. `winding_tunnel`: a bat in a sealed cave above you, joined to your room only by a winding 1-tile tunnel.
+11. `mixed`: bats with a zombie, a skeleton, TNT and spikes.
+12. `water`: a pool to drain through its wall, one overhead to break from below, and one with TNT against its wall.
+13. `push`: TNT to push into another block, a hole, over spikes, out from under a stack, against a zombie and off a ledge.
+14. `mole_dig`: moles tunneling through the rock under you, around metal and TNT and through stone.
+15. `crawl`: a 1-tile tunnel, TNT under a ceiling spike, a ledge to crawl off, a flooded passage, and a tunnel with a pit in its floor.
+16. `frog`: frogs over steps, behind a 4-tile wall, beyond a 1-tile tunnel, in a pool and past a spike pit.
 
-The map legend is at the top of `game/test_levels.py`: one character per tile (`.` open, `#` dirt, `S` stone, `M` metal, `T` TNT, `^`/`v` floor/ceiling spikes, `P` player, `E` exit door, `Z` zombie, `K` skeleton, `F` frog, `B` bat, `D` mole, `~` water, `L` lava). Maps get a metal border and are padded to at least a screen. Test levels place only what their map shows: no random enemies, ceiling spikes or TNT. To add one, put it at the front of `LEVELS`: it gets number key 1 and the others move up one.
+The map legend is at the top of `game/test_levels.py`: one character per tile (`.` open, `#` dirt, `S` stone, `M` metal, `T` TNT, `>`/`<` boulder rolling right/left, `O` boulder at rest, `^`/`v` floor/ceiling spikes, `P` player, `E` exit door, `Z` zombie, `K` skeleton, `F` frog, `B` bat, `D` mole, `~` water, `L` lava). Maps get a metal border and are padded to at least a screen. Test levels place only what their map shows: no random enemies, ceiling spikes or TNT. To add one, put it at the front of `LEVELS`: it gets number key 1 and the others move up one.
 
 ## Winning
 
@@ -125,6 +127,15 @@ Difficulty is a whole number starting at 1, with no upper limit. Set the one the
 - Lava lights it too, once it comes halfway up either side of the block (`TNT_LAVA_DEPTH`) or covers the top. The usual flashes follow, and it can't be put out.
 - Striking TNT lights it but doesn't break it, and uses up that swing.
 
+## Boulders
+
+- A boulder is one tile big and starts rolling at `BOULDER_SPEED_X` (300 px/s; you run at 220): positive is right, negative is left. Nothing launches them in random levels yet: they only come from test levels and the **B** key.
+- It falls like anything else and keeps its sideways speed as it does. Hitting terrain sideways breaks that tile (metal survives) and turns it around, losing 2% of its speed (`BOULDER_BOUNCE_LOSS`). Rolling on a floor slows it too (`BOULDER_FRICTION`). A step up counts as a wall.
+- It costs you or an enemy 1 heart (`BOULDER_DAMAGE`) on touch, from any side, without slowing down. It smashes spikes, and lights TNT it slams into. Water and lava don't affect it, and swords and arrows glance off.
+- It always falls into a 1-wide hole, so digging one is a way to trap it. It then uses up its speed against the sides, breaking them if it can.
+- Once it's down to 40 px/s (`BOULDER_CREEP_SPEED`) it's harmless, and creeps on to line up with the grid. From then on it's solid and can be pushed like TNT, but nothing breaks it.
+- Rolling is in `game/boulder.py`. Resting, falling and being pushed is shared with TNT, in `game/push_block.py`. Tuning: the `BOULDER_*` values in `game/settings.py`.
+
 ## Water
 
 - Up to 14 pools (`WATER_POOLS`), each 3-6 tiles wide and 2-4 deep, are dug into cave floors. Their sides and bottom are always breakable: open one and the water pours out, spreads and settles. Thin films dry up.
@@ -156,7 +167,7 @@ Difficulty is a whole number starting at 1, with no upper limit. Set the one the
 
 ## Sound effects
 
-- Sword swing, explosions (TNT and zombie bodies), the skeleton's bow release, a bat's wake-up squeaks, a frog's croak, a soft jump chirp, a falling yelp when you take damage, a crunchy thwack when an enemy does, and a match being struck when you light TNT with a strike or an arrow does (TNT lit by a blast stays quiet under the boom). Like the music, they're synthesized in code (`game/sfx.py`), rendered in a fraction of a second at startup, each with 3 slight variations picked at random.
+- Sword swing, explosions (TNT and zombie bodies), the skeleton's bow release, a bat's wake-up squeaks, a frog's croak, a soft jump chirp, a falling yelp when you take damage, a crunchy thwack when an enemy does, a boulder's thud, and a match being struck when you light TNT with a strike or an arrow does (TNT lit by a blast stays quiet under the boom). Like the music, they're synthesized in code (`game/sfx.py`), rendered in a fraction of a second at startup, each with 3 slight variations picked at random.
 - When one blast hits several enemies, only the nearest one makes the hit sound, so it doesn't stack into a roar.
 - Frogs croak when they hop after you, but not on their small idle hops. All frogs share a 0.3s pause between croaks (`FROG_CROAK_GAP`), so a crowd doesn't get noisy.
 - Explosions, arrows, frogs, enemy hits and lit TNT are panned left/right by where they are on screen and get quieter with distance from you, going silent beyond `SFX_HEARING_RANGE`.

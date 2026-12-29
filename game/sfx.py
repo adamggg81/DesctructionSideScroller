@@ -164,6 +164,15 @@ def enemy_hurt(rng: random.Random) -> list[float]:
     return _crush(mixed, 3)
 
 
+def boulder(rng: random.Random) -> list[float]:
+    """A boulder slamming into something: a deep knock with a crumble of gravel after it."""
+    n = int(0.35 * RATE)
+    gravel = _lowpass(_noise(n, rng), lambda i: 1500 * math.exp(-i / (0.06 * RATE)) + 220)
+    knock = _sweep(n, rng.uniform(120, 145), 45, lambda p: math.sin(2 * math.pi * p))
+    env = _env(n, 0.002, 2.6)
+    return _crush([e * (1.5 * g + 1.0 * k) for e, g, k in zip(env, gravel, knock)], 2)
+
+
 def fuse(rng: random.Random) -> list[float]:
     """Striking a match: a gritty scratch, the flare catching with a soft whoosh, and a
     few crackles as it settles."""
@@ -234,6 +243,7 @@ EFFECTS = {
     "player_hurt": (player_hurt, 0.5),
     "enemy_hurt": (enemy_hurt, 0.5),
     "fuse": (fuse, 0.4),
+    "boulder": (boulder, 0.55),
     "bat": (bat, 0.3),
     "croak": (croak, 0.4),
 }

@@ -29,7 +29,7 @@ from .settings import (
     WATER_CELLS_PER_TILE, WATER_COLOR_DEEP, WATER_COLOR_SHALLOW, WATER_EVAPORATE, WATER_FLOW_REACH,
     WATER_FLOW_SMOOTHING, WATER_STEPS_PER_SECOND, WATER_SURFACE_COLOR, WATER_THIN,
 )
-from .tiles import EMPTY, FLORA_TOP_MASK, GRASS, METAL, TILE_TYPES, TNT
+from .tiles import BOULDER, EMPTY, FLORA_TOP_MASK, GRASS, METAL, TILE_TYPES, TNT
 
 N = WATER_CELLS_PER_TILE
 CELL = TILE // N        # px
@@ -474,6 +474,8 @@ class Liquid:
         for row in range((drawn.top + oy) // TILE, (drawn.bottom - 1 + oy) // TILE + 1):
             for col in range((drawn.left + ox) // TILE, (drawn.right - 1 + ox) // TILE + 1):
                 tile = level.get(col, row)
+                if tile == BOULDER:
+                    self._fill_behind(overlay, col * TILE - ox, row * TILE - oy)
                 if tile not in TILE_TYPES:
                     continue
                 open_x = [side for side in (-1, 1) if not solid(col + side, row)]
@@ -505,14 +507,26 @@ class Liquid:
                                           _corner_cuts(radius, 0 if dy < 0 and grassy else TILE_OUTLINE))
 
     @staticmethod
+    def _fill_behind(overlay, left: int, top: int):
+        """Carry the liquid beside a resting boulder across its cell: the boulder is round, so there
+        would be dry corners around it. Row by row, with the pixel to its left or else its right."""
+        width, height = overlay.get_size()
+        for y in range(max(0, top), min(height, top + TILE)):
+            for x in (left - 1, left + TILE):
+                color = overlay.get_at((x, y)) if 0 <= x < width else None
+                if color and color.a:
+                    overlay.fill(color, (left, y, TILE, 1))
+                    break
+
+    @staticmethod
     def _repeat(overlay, area: pygame.Rect, dx: int, dy: int):
         """Copy the strip of liquid next to `area`, on its (dx, dy) side, into it."""
         overlay.blit(overlay, area, area.move(dx * TILE_OUTLINE, dy * TILE_OUTLINE), pygame.BLEND_RGBA_MAX)
 
     def _fill_corner(self, overlay, col, row, dx, dy, left, top, cuts):
         """Fill a rounded corner, row by row, with the pixel beside it. `cuts` has each row's width.
-        With TNT beside it, it's filled column by column with the pixel above or below instead."""
-        if self._tnt_in(col + dx, row):
+        With TNT or a boulder beside it, it's filled column by column with the pixel above or below instead."""
+        if self._block_in(col + dx, row):
             y = top - 1 if dy < 0 else top + TILE
             if 0 <= y < overlay.get_height():
                 for i, cut in enumerate(cuts):  # a corner is symmetric, so its rows serve as columns
@@ -525,7 +539,7 @@ class Liquid:
         beside = left - 1 if dx < 0 else left + TILE
         if not 0 <= beside < overlay.get_width():
             return
-        if dy > 0 and not self._tnt_in(col, row + 1):  # liquid falling past a bottom corner doesn't cling to it
+        if dy > 0 and not self._block_in(col, row + 1):  # liquid falling past a bottom corner doesn't cling to it
             under = (row + 1) * N * self.width + col * N + (0 if dx < 0 else N - 1)
             if self.amount[under] < VISIBLE:
                 return
@@ -536,10 +550,10 @@ class Liquid:
                 if color.a:
                     overlay.fill(color, (left if dx < 0 else left + TILE - cut, y, cut, 1))
 
-    def _tnt_in(self, col: int, row: int) -> bool:
-        """TNT is in a cell, or still sliding out of it."""
+    def _block_in(self, col: int, row: int) -> bool:
+        """TNT or a boulder is in a cell, or still sliding out of it."""
         level = self.level
-        return level.get(col, row) == TNT or level.cell_rect(col, row).collidelist(level.sliding) != -1
+        return level.get(col, row) in (TNT, BOULDER) or level.cell_rect(col, row).collidelist(level.sliding) != -1
 
     @staticmethod
     def _fill_run(overlay, run, ox: int, y: int):

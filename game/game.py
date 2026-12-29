@@ -4,6 +4,7 @@ import random
 
 import pygame
 
+from .boulder import Boulder
 from .camera import Camera
 from .effects import Effects
 from .exit_door import ExitDoor
@@ -15,7 +16,8 @@ from .enemies import Arrow, Bat, Corpse, Enemy, Frog, Mole, Skeleton, Zombie
 from .level import DIRT, EMPTY, STONE, TILE_TYPES, TNT, Level
 from .player import DIRECTIONS, Player
 from .settings import (
-    ARROW_DAMAGE, BAT_ROOM_CHANCE, CORPSE_BLAST_DAMAGE, CORPSE_BLAST_KNOCKBACK, CORPSE_BLAST_RADIUS, DIFFICULTY,
+    ARROW_DAMAGE, BAT_ROOM_CHANCE, BOULDER_DAMAGE, BOULDER_ENEMY_COOLDOWN, BOULDER_KNOCKBACK,
+    BOULDER_SPEED_X, CORPSE_BLAST_DAMAGE, CORPSE_BLAST_KNOCKBACK, CORPSE_BLAST_RADIUS, DIFFICULTY,
     EXIT_COLOR, FPS, FROG_CROAK_GAP, FROG_ROOM_CHANCE, FROG_WATER_ROOM_CHANCE, FROG_WATER_ROOM_RANGE, LADDER_START_COUNT,
     LAVA_DAMAGE, LAVA_ENEMY_COOLDOWN, LAVA_KNOCK_UP, LAVA_PLAYER_OPACITY, LAVA_PLAYER_OUTLINE, MAX_DIFFICULTY, MAX_DT,
     MOLE_LAVA_SPACING, MOLE_ROCK_RADIUS, MOLE_SAFE_RADIUS, MOLE_SPACING, MOLES, PLAYER_MAX_HEALTH,
@@ -24,7 +26,8 @@ from .settings import (
     TNT_BLAST_DAMAGE, TNT_BLAST_KNOCKBACK, TNT_BLAST_RADIUS, TNT_LAVA_DEPTH, TNT_LAVA_STAGGER,
     TNT_LAVA_STAGGER_FRAMES, TNT_PUSH_DELAY, TNT_PUSH_SPEED,
 )
-from .spikes import CEILING, Spike, place_spikes
+from .push_block import PushBlock
+from .spikes import CEILING, STEEL, Spike, place_spikes
 from . import test_levels
 from . import tnt as tnt_art
 from .tnt import Tnt
@@ -74,10 +77,20 @@ class Game:
         self.enemies: list[Enemy] = self.spawn_enemies()
         self.spikes: list[Spike] = self.spawn_spikes()
         self.tnts: list[Tnt] = [Tnt(col, row) for col, row in self.level.tnt_cells]
-        self.push_time = 0.0  # s the player has been walking against a TNT block
+        self.boulders: list[Boulder] = [Boulder(*cell, direction * abs(BOULDER_SPEED_X))
+                                        for cell, direction in self.level.boulder_spawns]
+        self.push_time = 0.0  # s the player has been walking against a block
         self.tnt_lava_turn = 0  # which share of the TNT is checked for lava next (TNT_LAVA_STAGGER)
         self.corpses: list[Corpse] = []
         self.arrows: list[Arrow] = []
+
+    @property
+    def blocks(self) -> list[PushBlock]:
+        """Everything solid that rests, falls and can be pushed: TNT, and boulders that have stopped."""
+        return [*self.tnts, *(b for b in self.boulders if not b.rolling)]
+
+    def rolling_rects(self) -> list[pygame.Rect]:
+        return [b.rect for b in self.boulders if b.rolling]
 
     def spawn_enemies(self) -> list[Enemy]:
         """Put zombies, skeletons and frogs on the floors of cave rooms, bats on their ceilings,
@@ -250,6 +263,8 @@ class Game:
                     self.music.toggle_mute()
                 elif self.won:
                     continue
+                elif event.key == pygame.K_b:
+                    self.drop_boulder()
                 elif event.key in EXIT_KEYS:
                     self.try_exit()
                 elif event.key in JUMP_KEYS:
@@ -267,6 +282,17 @@ class Game:
         if difficulty != self.difficulty:
             self.difficulty = difficulty
             self.new_level()
+
+    def drop_boulder(self):
+        """Debug: a boulder up to 3 tiles in front of the player, at head height, rolling the way
+        they face (or back at them, if BOULDER_SPEED_X is negative)."""
+        player = self.player
+        col, row = player.rect.centerx // TILE, player.rect.top // TILE
+        ahead = 0
+        while ahead < 3 and not self.level.is_solid(col + (ahead + 1) * player.facing, row):
+            ahead += 1
+        if ahead and BOULDER_SPEED_X and not player.dead:
+            self.boulders.append(Boulder(col + ahead * player.facing, row, player.facing * BOULDER_SPEED_X))
 
     def handle_gamepad(self):
         """Gamepad button presses. Held ones (move, crouch, strike) are read in update()."""
@@ -303,9 +329,9 @@ class Game:
         move = right - left
         crouch = keys[pygame.K_LSHIFT] or keys[pygame.K_RSHIFT] or "crouch" in pad
         climb = down - up
-        self.push_tnt(dt, 0 if crouch or self.player.crouching else move)
-        falling_tnt = [t.rect for t in self.tnts if not t.in_grid]
-        self.player.update(dt, move, self.level, crouch, climb, self.ladders, falling_tnt)
+        self.push_blocks(dt, 0 if crouch or self.player.crouching else move)
+        falling = [b.rect for b in self.blocks if not b.in_grid]
+        self.player.update(dt, move, self.level, crouch, climb, self.ladders, falling)
         if self.player.jumped:
             self.player.jumped = False
             self.play_sound("jump")
@@ -335,7 +361,8 @@ class Game:
         self.check_enemy_contact()
         self.update_spikes(dt)
         self.burn_in_lava()
-        self.update_tnt(dt)
+        self.roll_boulders(dt)
+        self.update_blocks(dt)
         self.update_arrows(dt)
         for corpse in self.corpses:
             if corpse.update(dt, self.level):
@@ -454,37 +481,38 @@ class Game:
                 or lava.burns(pygame.Rect(block.left, block.top - 1, block.width, 1)))
 
     def lava_blockers(self) -> list[pygame.Rect]:
-        """Everything that lava can't turn to stone around (see Level.cool_lava). TNT at rest
-        isn't here: its cell is solid, so there's no lava in it."""
+        """Everything that lava can't turn to stone around (see Level.cool_lava). Blocks at rest
+        aren't here: their cells are solid, so there's no lava in them."""
         return [self.player.rect, self.exit_door.rect, *(e.rect for e in self.enemies if e.alive),
                 *(c.rect for c in self.corpses), *(s.rect for s in self.spikes),
-                *(ladder.rect for ladder in self.ladders), *(t.rect for t in self.tnts if t.slide_dir or not t.in_grid)]
+                *(ladder.rect for ladder in self.ladders), *(b.rect for b in self.blocks if b.loose),
+                *self.rolling_rects()]
 
-    def push_tnt(self, dt: float, move: int):
-        """Slide TNT blocks along, and start one sliding if the player walks against it. Runs
+    def push_blocks(self, dt: float, move: int):
+        """Slide blocks along, and start one sliding if the player walks against it. Runs
         before the player moves, so they can follow right behind it."""
-        pushed = self.tnt_against_player(move)
+        pushed = self.block_against_player(move)
         self.push_time = self.push_time + dt if pushed else 0.0
         if (pushed and not pushed.slide_dir and self.push_time >= TNT_PUSH_DELAY
                 and self.can_push(pushed, move)):
             pushed.start_slide(move, self.level)
         self.player.pushing = bool(pushed and pushed.slide_dir)
 
-        for block in self.tnts:
+        for block in self.blocks:
             if block.slide_dir:
                 left_over = block.slide(TNT_PUSH_SPEED * dt, self.level)
                 # Still being pushed: straight on into the next cell, without a hitch
                 if block is pushed and not block.slide_dir and self.can_push(block, move):
                     block.start_slide(move, self.level)
                     block.slide(left_over, self.level)
-        self.level.sliding = [t.rect for t in self.tnts if t.slide_dir]
+        self.level.sliding = [b.rect for b in self.blocks if b.slide_dir]
 
-    def tnt_against_player(self, move: int) -> Tnt | None:
+    def block_against_player(self, move: int) -> PushBlock | None:
         """The block the player is walking against, on the same floor as them, if any."""
         player = self.player
         if not move or player.dead or player.stun > 0 or player.climbing or not player.on_ground:
             return None
-        for block in self.tnts:
+        for block in self.blocks:
             touching = (block.rect.left == player.rect.right if move > 0
                         else block.rect.right == player.rect.left)
             if (touching and block.in_grid and block.rect.bottom == player.rect.bottom
@@ -492,26 +520,68 @@ class Game:
                 return block
         return None
 
-    def can_push(self, block: Tnt, direction: int) -> bool:
-        """A block moves only into a completely clear cell: terrain, spikes, other TNT, enemies
-        and bodies all stop it. One with nothing under it is about to fall instead."""
+    def can_push(self, block: PushBlock, direction: int) -> bool:
+        """A block moves only into a completely clear cell: terrain, spikes, other blocks,
+        enemies and bodies all stop it. One with nothing under it is about to fall instead."""
         if not block.supported(self.level, {s.cell for s in self.spikes if not s.falling}):
             return False
         col, row = block.cell
         if self.level.is_solid(col + direction, row):
             return False
         obstacles = [*(e.rect for e in self.enemies if e.alive), *(c.rect for c in self.corpses),
-                     *(s.rect for s in self.spikes), *(t.rect for t in self.tnts if t is not block)]
+                     *(s.rect for s in self.spikes), *(b.rect for b in self.blocks if b is not block),
+                     *self.rolling_rects()]
         return self.level.cell_rect(col + direction, row).collidelist(obstacles) == -1
 
-    def update_tnt(self, dt: float):
-        """Drop TNT whose support is gone and burn lit fuses. A block lands on resting spikes
-        and rests on the heads of the player, enemies and bodies."""
+    def roll_boulders(self, dt: float):
+        """Move the rolling boulders. Each breaks the terrain that turns it around, lights TNT, smashes
+        spikes, and hurts anyone it touches, from any side. Bodies don't slow it down."""
+        player = self.player
+        for boulder in self.boulders:
+            if not boulder.rolling:
+                continue
+            heading = boulder.direction  # which way it knocks whoever it hits, even if it bounces now
+            boulder.roll(dt, self.level)
+            if boulder.struck:
+                self.boulder_hit(boulder.struck, heading)
+            smashed = [s for s in self.spikes if s.rect.colliderect(boulder.rect)]
+            for spike in smashed:
+                self.effects.debris(pygame.Vector2(spike.rect.center), STEEL, 8)
+                self.play_sound("boulder", spike.rect.center)
+            if smashed:
+                self.spikes = [s for s in self.spikes if s not in smashed]
+            if not boulder.dangerous:
+                continue
+            speed_x, speed_up = BOULDER_KNOCKBACK
+            if not player.dead and boulder.rect.colliderect(player.rect):
+                if player.hurt(BOULDER_DAMAGE, player.rect.centerx - heading, (speed_x, -speed_up)):
+                    self.camera.add_shake(6)
+            for enemy in self.enemies:
+                if enemy.alive and enemy.boulder_cooldown <= 0 and boulder.rect.colliderect(enemy.rect):
+                    enemy.take_damage(BOULDER_DAMAGE)  # a killed enemy's body keeps the knockback
+                    enemy.boulder_cooldown = BOULDER_ENEMY_COOLDOWN
+                    enemy.vel.update(heading * speed_x, -speed_up)
+
+    def boulder_hit(self, struck: pygame.Rect, heading: int):
+        """A boulder slammed into terrain, or into TNT or another boulder."""
+        tnt = next((t for t in self.tnts if t.in_grid and t.rect.colliderect(struck)), None)
+        if tnt:
+            self.ignite(tnt)
+        elif not self.break_tile(struck.centerx // TILE, struck.centery // TILE):
+            face = struck.midleft if heading > 0 else struck.midright
+            self.effects.sparks(pygame.Vector2(face), pygame.Vector2(heading, 0))
+        self.play_sound("boulder", struck.center)
+
+    def update_blocks(self, dt: float):
+        """Drop blocks whose support is gone and burn lit fuses. A block lands on resting spikes
+        and rests on the heads of the player, enemies and bodies, and on rolling boulders."""
+        blocks = self.blocks
         floor_cells = {s.cell for s in self.spikes if not s.falling}
         # A block stacked on one that's sliding away stays up until the slide is done
-        floor_cells |= {(t.col - t.slide_dir, t.cell[1]) for t in self.tnts if t.slide_dir}
-        bodies = [self.player.rect, *(e.rect for e in self.enemies if e.alive), *(c.rect for c in self.corpses)]
-        for block in sorted(self.tnts, key=lambda t: -t.rect.bottom):  # lowest first: a stack drops together
+        floor_cells |= {(b.col - b.slide_dir, b.cell[1]) for b in blocks if b.slide_dir}
+        bodies = [self.player.rect, *(e.rect for e in self.enemies if e.alive), *(c.rect for c in self.corpses),
+                  *self.rolling_rects()]
+        for block in sorted(blocks, key=lambda b: -b.rect.bottom):  # lowest first: a stack drops together
             if block.update(dt, self.level, floor_cells, bodies):
                 if block.in_grid:
                     self.level.set(*block.cell, EMPTY)
@@ -522,21 +592,21 @@ class Game:
                 self.explode(cell, TNT_BLAST_RADIUS, TNT_BLAST_DAMAGE, TNT_BLAST_KNOCKBACK)
                 self.effects.debris(pygame.Vector2(block.rect.center), tnt_art.COLOR, 10)
         self.tnts = [t for t in self.tnts if not t.exploded]
-        self.level.sliding = [t.rect for t in self.tnts if t.slide_dir]
+        self.level.sliding = [b.rect for b in self.blocks if b.slide_dir]
 
     def tnt_at(self, col: int, row: int) -> Tnt | None:
         """The solid TNT block in a cell, if any. A sliding one can be seen in two cells."""
         cell = self.level.cell_rect(col, row)
         return next((t for t in self.tnts if t.in_grid and t.rect.colliderect(cell)), None)
 
-    def loose_tnt_hit(self, arrow) -> Tnt | None:
-        """A falling or sliding block the arrow touches: these are hit where they're seen, not by cell."""
-        return next((t for t in self.tnts if (t.slide_dir or not t.in_grid) and arrow.rect.colliderect(t.rect)), None)
+    def loose_block_hit(self, arrow) -> PushBlock | None:
+        """A moving block or boulder the arrow touches: these are hit where they're seen, not by cell."""
+        return next((b for b in [*self.tnts, *self.boulders] if b.loose and arrow.rect.colliderect(b.rect)), None)
 
     def tile_hit(self, arrow) -> int:
         """The tile at an arrow's tip, ignoring a cell that a sliding block hasn't reached yet."""
         cell = arrow.tip_cell
-        if any(t.slide_dir and t.cell == cell for t in self.tnts):
+        if any(b.slide_dir and b.cell == cell for b in self.blocks):
             return EMPTY
         return self.level.get(*cell)  # outside the level reads as metal
 
@@ -579,9 +649,12 @@ class Game:
                     self.camera.add_shake(5)
                 arrow.alive = False
                 continue
-            loose = self.loose_tnt_hit(arrow)
+            loose = self.loose_block_hit(arrow)
             if loose:
-                self.ignite(loose)
+                if isinstance(loose, Tnt):
+                    self.ignite(loose)
+                else:
+                    self.effects.sparks(pygame.Vector2(arrow.tip), pygame.Vector2(arrow.dir, 0))
                 arrow.alive = False
                 continue
             col, row = arrow.tip_cell
@@ -599,7 +672,7 @@ class Game:
         """True if the arrow is touching anything that stops arrows (see update_arrows)."""
         return (any(e.alive and e.HIT_BY_ARROWS and arrow.rect.colliderect(e.rect) for e in self.enemies)
                 or (not self.player.dead and arrow.rect.colliderect(self.player.rect))
-                or self.loose_tnt_hit(arrow) is not None
+                or self.loose_block_hit(arrow) is not None
                 or self.tile_hit(arrow) != EMPTY)
 
     def remove_defeated(self):
@@ -691,8 +764,11 @@ class Game:
         loose = [t for t in self.tnts if not t.in_grid and in_reach(t.rect)]
         for block in loose:  # falling TNT isn't in the grid, so it's hit like an enemy
             self.ignite(block)
-        if struck or loose:
-            targets = []  # the swing was spent on enemies or loose TNT
+        rocks = [b for b in self.boulders if not b.in_grid and in_reach(b.rect)]
+        for boulder in rocks:  # the sword just glances off a moving boulder
+            self.effects.sparks(pygame.Vector2(boulder.rect.center) - d * (TILE / 2), d)
+        if struck or loose or rocks:
+            targets = []  # the swing was spent on enemies, loose TNT or a moving boulder
 
         for col, row in targets:
             block = self.tnt_at(col, row)  # before the tile: a sliding block also shows in the cell it left
@@ -719,7 +795,7 @@ class Game:
         for spike in self.spikes:
             if spike.rect.colliderect(view):
                 spike.draw(self.screen, offset)
-        for block in self.tnts:
+        for block in [*self.tnts, *self.boulders]:
             if block.rect.colliderect(view):
                 block.draw(self.screen, offset)
         for ladder in self.ladders:
@@ -735,7 +811,7 @@ class Game:
         for liquid in self.level.liquids:
             liquid.draw(self.screen, offset)  # over the bodies, so they look submerged
         self._draw_player_in_lava(offset)
-        for block in self.tnts:
+        for block in self.blocks:
             if block.slide_dir and block.rect.colliderect(view):
                 block.draw(self.screen, offset)  # again, over the liquid cells it only partly covers
         self.effects.draw(self.screen, offset)
@@ -796,7 +872,7 @@ class Game:
         controls = [
             "A/D move   SPACE jump   SHIFT crouch/crawl   J/click: strike (hold W/S: up/down)   G grid   R new level",
             "Right-click: place ladder   hold W/S at a ladder: climb   SPACE: jump off   W/UP at door: exit",
-            f"1-{min(9, len(test_levels.LEVELS))}: test levels (R restarts one)   0: back to random levels   PgUp/PgDn: difficulty   M mute",
+            f"1-{min(9, len(test_levels.LEVELS))}: test levels (R restarts one)   0: back to random levels   PgUp/PgDn: difficulty   B: drop a boulder   M mute",
         ]
         if self.gamepad.connected:  # SNES-style button names
             controls.append("Gamepad: B jump   Y strike   X ladder   L/R crouch   Up at door: exit   Select+Start: new level")

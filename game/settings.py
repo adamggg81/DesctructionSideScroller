@@ -217,12 +217,23 @@ TNT_FLASH_TIME = 0.15        # ...each lasting this long, then explodes (same rh
 TNT_BLAST_RADIUS = 2         # tiles reached in every direction: 2 = 5x5
 TNT_BLAST_DAMAGE = 1         # to the player and to enemies anywhere in the blast
 TNT_BLAST_KNOCKBACK = 300.0  # sideways speed given to enemies caught in the blast
-TNT_PUSH_SPEED = 180.0       # px/s a pushed block slides, and the player behind it (RUN_SPEED is 220)
+TNT_PUSH_SPEED = 180.0       # px/s a pushed block (TNT or a stopped boulder) slides, and the player behind it (RUN_SPEED is 220)
 TNT_PUSH_DELAY = 0.15         # s of walking against a resting block before it moves, so a brush doesn't shove it
 TNT_LAVA_DEPTH = 0.5         # lava this far up either side of a block lights it (0-1, 1 = its full height)
 TNT_LAVA_STAGGER = True      # True: check only some of the blocks for lava each frame, taking turns, to save time.
                              # False: check them all every frame
 TNT_LAVA_STAGGER_FRAMES = 10  # how many frames a full round takes, so the most a block can light late (10 = 1/6 s)
+
+# ---------------------------------------------------------------------- boulders
+BOULDER_SPEED_X = 300.0      # px/s a boulder starts rolling at: positive is right, negative is left. RUN_SPEED is 220.
+                             # Keep it between -960 and 960 (TILE / MAX_DT), so it can't skip through a tile
+BOULDER_BOUNCE_LOSS = 0.02    # share of its speed lost each time terrain turns it around (0.2 = 20%; 1 stops it at once)
+BOULDER_FRICTION = 5.0      # px/s of speed lost per second while rolling on a floor, not in the air. At 0 only
+                             # bounces slow it, and it can keep going for over a minute
+BOULDER_CREEP_SPEED = 40.0   # px/s: once it's this slow it's harmless, and creeps on to the next column edge to stop
+BOULDER_DAMAGE = 1           # to the player and to enemies it rolls into
+BOULDER_KNOCKBACK = HURT_KNOCKBACK  # (sideways speed, the way it's rolling; upward speed)
+BOULDER_ENEMY_COOLDOWN = 1.0 # s before a boulder can hurt the same enemy again (the player uses INVULNERABLE_TIME)
 
 # ---------------------------------------------------------------------- water
 WATER_POOLS = 14                # pools dug into cave floors per level (fewer if they don't fit)

@@ -14,6 +14,7 @@ around every map, so it doesn't need its own.
     Z  zombie, K  skeleton, F  frog: the cell the feet are in, like P
     B  bat: the cell it hangs in, right under a solid tile
     D  mole (digger): the cell it starts in, usually sealed inside rock
+    >  boulder rolling right, <  one rolling left, O  one at rest
     ~  water, L  lava: an open cell filled with it (it runs off if nothing holds it in)
 
 To add a level, put a TestLevel at the front of LEVELS: it gets number key 1 and the others
@@ -23,10 +24,10 @@ move up one (past the 9th, load them by name with --test).
 from dataclasses import dataclass
 
 from .settings import SCREEN_TILES_H, SCREEN_TILES_W
-from .tiles import DIRT, EMPTY, METAL, STONE, TNT
+from .tiles import BOULDER, DIRT, EMPTY, METAL, STONE, TNT
 
-TERRAIN = {".": EMPTY, "#": DIRT, "S": STONE, "M": METAL, "T": TNT, "~": EMPTY, "L": EMPTY}
-MARKERS = "PEZKFBDv^"  # all sit in open cells
+TERRAIN = {".": EMPTY, "#": DIRT, "S": STONE, "M": METAL, "T": TNT, "O": BOULDER, "~": EMPTY, "L": EMPTY}
+MARKERS = "PEZKFBDv^<>"  # all sit in open cells
 
 
 @dataclass
@@ -47,12 +48,30 @@ class Layout:
     spike_pits: list[tuple[int, int]]
     ceiling_spikes: list[tuple[int, int]]
     tnt_cells: list[tuple[int, int]]
+    boulders: list[tuple[tuple[int, int], int]]  # (cell, direction it starts rolling: -1, 1, or 0 at rest)
     enemies: list[tuple[str, tuple[int, int]]]  # (marker letter, cell)
     water_tiles: list[tuple[int, int]]
     lava_tiles: list[tuple[int, int]]
 
 
 LEVELS = [  # newest first, so the latest ones are on the number keys
+    TestLevel("boulder", "Boulders. One at rest to push into a hole, and one rolling at you through two zombies and into a "
+                         "1-wide hole. Then, for more of them (B drops one): steps, spikes, TNT, a pool, a metal hole.", [
+        "....................................................................................",
+        "....................................................................................",
+        "....................................................................................",
+        "....................................................................................",
+        "....................................................................................",
+        "..............................................#.....................................",
+        ".............................................###....................................",
+        "............................................#####...................................",
+        "..P...O...............Z....Z..........<.......................T.................E...",
+        "##########.#####.#####################################^^##########M~~~~M##M.M#######",
+        "################.#################################################M~~~~M##M.M#######",
+        "##################################################################M~~~~M##MMM#######",
+        "##################################################################MMMMMM############",
+        "####################################################################################",
+    ]),
     TestLevel("lava_tnt", "Lava lighting TNT. Push a block into a deep pool, a 1-deep pool and a 1-wide hole. Then: a "
                           "puddle too shallow to light one, and lava overhead to strike loose beside one.", [
         "..............................................................................",
@@ -313,7 +332,7 @@ def parse(index: int) -> Layout:
             grid[r][c] = DIRT
 
     found = {"spawn": None, "exit": None}
-    spike_pits, ceiling_spikes, tnt_cells, enemies, water_tiles, lava_tiles = [], [], [], [], [], []
+    spike_pits, ceiling_spikes, tnt_cells, boulders, enemies, water_tiles, lava_tiles = [], [], [], [], [], [], []
     for map_row, line in enumerate(level.rows):
         for map_col, ch in enumerate(line):
             col, row = map_col + 1, map_row + top + 1
@@ -321,6 +340,8 @@ def parse(index: int) -> Layout:
                 grid[row][col] = TERRAIN[ch]
                 if ch == "T":
                     tnt_cells.append((col, row))
+                elif ch == "O":
+                    boulders.append(((col, row), 0))
                 elif ch == "~":
                     water_tiles.append((col, row))
                 elif ch == "L":
@@ -337,9 +358,11 @@ def parse(index: int) -> Layout:
                 spike_pits.append((col, row))
             elif ch == "v":
                 ceiling_spikes.append((col, row))
+            elif ch in "<>":
+                boulders.append(((col, row), 1 if ch == ">" else -1))
             else:
                 enemies.append((ch, (col, row)))
     if not found["spawn"] or not found["exit"]:
         raise ValueError(f"test level {level.name!r} needs a P and an E")
     return Layout(level.name, level.description, grid, found["spawn"], found["exit"],
-                  spike_pits, ceiling_spikes, tnt_cells, enemies, water_tiles, lava_tiles)
+                  spike_pits, ceiling_spikes, tnt_cells, boulders, enemies, water_tiles, lava_tiles)
