@@ -1,8 +1,41 @@
 """Global tuning values. Everything is sized in whole grid tiles where possible."""
 
 import math
+from dataclasses import dataclass
 
 TITLE = "Destruction Side-Scroller"
+
+# ------------------------------------------------------------------ difficulty
+DIFFICULTY = 5               # what the game starts at: 1 is the easiest, and it can go as high as you like
+
+
+@dataclass(frozen=True)
+class Ramp:
+    """A value that depends on the difficulty: 0 (absent) below `since`, `start` at `since`, rising
+    evenly to `end` at `until`, and `end` from there on."""
+    start: float
+    end: float
+    until: int
+    since: int = 1
+
+    def at(self, difficulty: int) -> float:
+        if difficulty < self.since:
+            return 0
+        if difficulty >= self.until:
+            return self.end
+        return self.start + (self.end - self.start) * (difficulty - self.since) / (self.until - self.since)
+
+
+# What random levels get at each difficulty. For something that first shows up at difficulty 4, and is
+# as common as it gets by 8: Ramp(0.1, 0.5, since=4, until=8)
+ROOM_MAX_ENEMIES = Ramp(1, 4, until=5)            # most enemies a cave room can start with, whatever the rolls below
+                                                  # (rounded; moles don't count, since they aren't in rooms)
+ZOMBIE_ROOM_CHANCE = Ramp(0.45, 0.7, until=5)     # chance (0-1) each cave room except the start gets a zombie
+SKELETON_ROOM_CHANCE = Ramp(0.2, 0.4, since=2, until=5)    # each kind is rolled separately, so a room can get several
+FROG_ROOM_CHANCE = Ramp(0.2, 0.4, until=5)
+FROG_WATER_ROOM_CHANCE = Ramp(0.45, 0.85, until=5)  # instead, if there's a pool nearby (FROG_WATER_ROOM_RANGE)
+BAT_ROOM_CHANCE = Ramp(0.25, 0.5, until=5)
+MOLES = Ramp(10, 30, until=5)                     # per level (rounded), each sealed in solid rock. Fewer if they don't fit
 
 # ---------------------------------------------------------------- grid & screen
 TILE = 32
@@ -71,7 +104,6 @@ ZOMBIE_SPEED = 85.0          # player runs at RUN_SPEED (220)
 ZOMBIE_WANDER_SPEED = 30.0
 ZOMBIE_ACCEL = 600.0
 ZOMBIE_MEMORY = 1.5          # seconds it keeps chasing after the player gets out of range (ENEMY_NOTICE_RANGE_*)
-ZOMBIE_ROOM_CHANCE = 0.7     # chance each cave room (except the start) gets a zombie
 
 # Skeleton archer
 SKELETON_SPEED = 100.0          # backing-away speed; slow enough to catch
@@ -86,7 +118,6 @@ SKELETON_JUMP_HEIGHT = 3       # tiles: backing into a wall or enemy, it jumps b
 SKELETON_JUMP_SPEED_X = 200.0  # px/s backwards during that jump: enough to sail right over a zombie
 SKELETON_JUMP_COOLDOWN = 2.0   # seconds between backward jumps, so it isn't too hoppy
 SKELETON_LEDGE_PANIC_DISTANCE = 4  # tiles: backed up to a ledge, it jumps off if the player gets this close
-SKELETON_ROOM_CHANCE = 0.4     # rolled separately from the zombie, so a room can get both
 SKELETON_EXPLOSIVE_CHANCE = 1 / 5  # chance each shot is a flashing arrow that explodes on contact, with the
                                # same blast as a zombie's body (CORPSE_BLAST_*)
 EXPLOSIVE_ARROW_FLASH_INTERVAL = 0.12  # s between flashes of that arrow, on the bow and in flight
@@ -107,9 +138,8 @@ FROG_CROAK_GAP = 0.3         # s after one frog croaks before any frog can again
 FROG_IDLE_HOP_HEIGHT = 0.5   # tiles: the small hops it makes when it isn't chasing
 FROG_IDLE_HOP_SPEED_X = 90.0
 FROG_IDLE_TIME = (1.0, 3.5)  # s between those, shortest and longest
-FROG_ROOM_CHANCE = 0.4       # chance each cave room (except the start) gets a frog...
-FROG_WATER_ROOM_CHANCE = 0.85  # ...or this, if there's a pool nearby
-FROG_WATER_ROOM_RANGE = 6    # tiles from the middle of the room to either side that count as nearby
+FROG_WATER_ROOM_RANGE = 6    # tiles: a pool this close to the middle of a room, to either side, makes a frog
+                             # there more likely (FROG_WATER_ROOM_CHANCE)
 
 # Bat
 BAT_SPEED = 100.0            # px/s flying; slower than the player's RUN_SPEED (220), so it can be outrun
@@ -123,10 +153,8 @@ BAT_RETREAT_TIME = 0.6       # s it flutters back up after touching the player, 
 BAT_PATH_RANGE = 30          # tiles: with no clear line to the player it flies a path around the
                              # rock, searched this far out; beyond that it just pushes straight at them
 BAT_REPLAN_TIME = 0.4        # s between path searches
-BAT_ROOM_CHANCE = 0.5        # chance each cave room (except the start) gets a bat on its ceiling
 
 # Mole
-MOLES = 30                   # per level, each sealed inside solid rock (fewer if they don't fit)
 MOLE_ROCK_RADIUS = 3         # tiles of dirt or stone needed on every side of where one starts: 3 = a 7x7 block
 MOLE_SPACING = 12            # tiles kept between where they start
 MOLE_SAFE_RADIUS = 15        # tiles around the player's start kept free of them

@@ -15,11 +15,11 @@ from .enemies import Arrow, Bat, Corpse, Enemy, Frog, Mole, Skeleton, Zombie
 from .level import DIRT, EMPTY, STONE, TILE_TYPES, TNT, Level
 from .player import DIRECTIONS, Player
 from .settings import (
-    ARROW_DAMAGE, BAT_ROOM_CHANCE, CORPSE_BLAST_DAMAGE, CORPSE_BLAST_KNOCKBACK, CORPSE_BLAST_RADIUS, EXIT_COLOR, FPS,
-    FROG_CROAK_GAP, FROG_ROOM_CHANCE, FROG_WATER_ROOM_CHANCE, FROG_WATER_ROOM_RANGE, LADDER_START_COUNT,
+    ARROW_DAMAGE, BAT_ROOM_CHANCE, CORPSE_BLAST_DAMAGE, CORPSE_BLAST_KNOCKBACK, CORPSE_BLAST_RADIUS, DIFFICULTY,
+    EXIT_COLOR, FPS, FROG_CROAK_GAP, FROG_ROOM_CHANCE, FROG_WATER_ROOM_CHANCE, FROG_WATER_ROOM_RANGE, LADDER_START_COUNT,
     LAVA_DAMAGE, LAVA_ENEMY_COOLDOWN, LAVA_KNOCK_UP, LAVA_PLAYER_OPACITY, LAVA_PLAYER_OUTLINE, MAX_DT,
     MOLE_LAVA_SPACING, MOLE_ROCK_RADIUS, MOLE_SAFE_RADIUS, MOLE_SPACING, MOLES, PLAYER_MAX_HEALTH,
-    SCREEN_HEIGHT, SCREEN_WIDTH, SKELETON_ROOM_CHANCE, SPIKE_CEILING_RUNS, SPIKE_DAMAGE, SPIKE_ENEMY_COOLDOWN,
+    ROOM_MAX_ENEMIES, SCREEN_HEIGHT, SCREEN_WIDTH, SKELETON_ROOM_CHANCE, SPIKE_CEILING_RUNS, SPIKE_DAMAGE, SPIKE_ENEMY_COOLDOWN,
     SPIKE_SAFE_RADIUS, STOMP_TOLERANCE, STRIKE_COOLDOWN, STRIKE_KNOCKBACK, ARROW_KNOCKBACK, TEXT_COLOR, TILE, TITLE, ZOMBIE_ROOM_CHANCE,
     TNT_BLAST_DAMAGE, TNT_BLAST_KNOCKBACK, TNT_BLAST_RADIUS, TNT_LAVA_DEPTH, TNT_LAVA_STAGGER,
     TNT_LAVA_STAGGER_FRAMES, TNT_PUSH_DELAY, TNT_PUSH_SPEED,
@@ -49,6 +49,7 @@ class Game:
         self.sfx = Sfx()
         self.gamepad = Gamepad()
         self.test = test
+        self.difficulty = DIFFICULTY  # used by the next new_level(); raise it there to make levels progress
         self.new_level()
 
     def new_level(self, seed: int | None = None):
@@ -82,7 +83,8 @@ class Game:
         """Put zombies, skeletons and frogs on the floors of cave rooms, bats on their ceilings,
         and moles inside the rock, all away from the player's start.
 
-        Each is rolled separately, so a room can have any mix of them, or none.
+        Each is rolled separately, so a room can have any mix of them, or none, up to
+        ROOM_MAX_ENEMIES. The chances and that limit depend on the difficulty.
         """
         if self.level.enemy_spawns is not None:  # a test level places its own
             self.level.mole_tunnels.update(  # except one placed in the open
@@ -90,18 +92,33 @@ class Game:
                 if letter == "D" and Mole.enclosed(self.level, cell))
             return [self.make_enemy(letter, cell) for letter, cell in self.level.enemy_spawns]
         rng = random.Random(self.level.seed)
-        enemies = []
-        for x, floor in self.level.rooms[1:]:  # rooms[0] is where the player starts
+        chances = ((Zombie, ZOMBIE_ROOM_CHANCE.at(self.difficulty)),
+                   (Skeleton, SKELETON_ROOM_CHANCE.at(self.difficulty)))
+        placed = []  # (room, enemy)
+        for room in self.level.rooms[1:]:  # rooms[0] is where the player starts
+            x, floor = room
             spots = [c for c in range(x - 4, x + 5) if self.level.can_stand(c, floor)]
-            for kind, chance in ((Zombie, ZOMBIE_ROOM_CHANCE), (Skeleton, SKELETON_ROOM_CHANCE)):
+            for kind, chance in chances:
                 if spots and rng.random() < chance:
                     col = rng.choice(spots)
                     spots.remove(col)
-                    enemies.append(kind(pygame.Vector2(col * TILE, (floor - 2) * TILE)))
-        enemies += self.spawn_frogs([e.rect for e in enemies])
-        enemies += self.spawn_bats()
-        enemies += self.spawn_moles()
-        return enemies
+                    placed.append((room, kind(pygame.Vector2(col * TILE, (floor - 2) * TILE))))
+        placed += self.spawn_frogs([enemy.rect for _, enemy in placed])
+        placed += self.spawn_bats()
+        return self.limit_per_room(placed) + self.spawn_moles()
+
+    def limit_per_room(self, placed: list[tuple[tuple[int, int], Enemy]]) -> list[Enemy]:
+        """The enemies from (room, enemy) pairs, minus a random pick from each room that has more
+        than ROOM_MAX_ENEMIES, so no kind is favored."""
+        limit = round(ROOM_MAX_ENEMIES.at(self.difficulty))
+        rng = random.Random(self.level.seed + 5)  # its own stream, so other enemies don't shift
+        by_room = {}
+        for room, enemy in placed:
+            by_room.setdefault(room, []).append(enemy)
+        dropped = []
+        for group in by_room.values():
+            dropped += rng.sample(group, max(0, len(group) - limit))
+        return [enemy for _, enemy in placed if enemy not in dropped]
 
     @staticmethod
     def make_enemy(letter: str, cell: tuple[int, int]) -> Enemy:
@@ -115,28 +132,32 @@ class Game:
         kind = {"Z": Zombie, "K": Skeleton, "F": Frog}[letter]
         return kind(pygame.Vector2(col * TILE, (row + 1 - kind.HEIGHT_TILES) * TILE))
 
-    def spawn_frogs(self, taken: list[pygame.Rect]) -> list[Frog]:
+    def spawn_frogs(self, taken: list[pygame.Rect]) -> list[tuple[tuple[int, int], Frog]]:
         """Put a frog on the floor of some cave rooms, more often in ones with a pool, and
-        clear of the enemies already there (`taken`)."""
+        clear of the enemies already there (`taken`). Returns (room, frog) pairs."""
         rng = random.Random(self.level.seed + 4)  # its own stream, so other enemies don't shift
         frogs = []
-        for x, floor in self.level.rooms[1:]:
+        for room in self.level.rooms[1:]:
+            x, floor = room
             has_pool = any(abs(col - x) <= FROG_WATER_ROOM_RANGE and row == floor
                            for col, row in self.level.water_tiles)
-            if rng.random() >= (FROG_WATER_ROOM_CHANCE if has_pool else FROG_ROOM_CHANCE):
+            chance = FROG_WATER_ROOM_CHANCE if has_pool else FROG_ROOM_CHANCE
+            if rng.random() >= chance.at(self.difficulty):
                 continue
             spots = [c for c in range(x - 4, x + 5) if self.level.can_stand(c, floor)
                      and self.level.cell_rect(c, floor - 1).collidelist(taken) == -1]
             if spots:
-                frogs.append(Frog(pygame.Vector2(rng.choice(spots) * TILE, (floor - 1) * TILE)))
+                frogs.append((room, Frog(pygame.Vector2(rng.choice(spots) * TILE, (floor - 1) * TILE))))
         return frogs
 
-    def spawn_bats(self) -> list[Bat]:
-        """Hang a bat from the ceiling of some cave rooms, away from the player's start."""
+    def spawn_bats(self) -> list[tuple[tuple[int, int], Bat]]:
+        """Hang a bat from the ceiling of some cave rooms, away from the player's start.
+        Returns (room, bat) pairs."""
         rng = random.Random(self.level.seed + 2)  # its own stream, so other enemies don't shift
         bats = []
-        for x, floor in self.level.rooms[1:]:
-            if rng.random() >= BAT_ROOM_CHANCE:
+        for room in self.level.rooms[1:]:
+            x, floor = room
+            if rng.random() >= BAT_ROOM_CHANCE.at(self.difficulty):
                 continue
             spots = []
             for col in range(x - 5, x + 6):
@@ -148,7 +169,7 @@ class Game:
             if spots:
                 col, row = rng.choice(spots)
                 self.level.clear_flora(col, row - 1)  # no vine dangling through it
-                bats.append(Bat((col, row)))
+                bats.append((room, Bat((col, row))))
         return bats
 
     def spawn_moles(self) -> list[Mole]:
@@ -159,9 +180,10 @@ class Game:
         spots = [(col, row) for row in range(r, level.rows - r) for col in range(r, level.cols - r)]
         rng.shuffle(spots)
         start = int(level.spawn.x // TILE), int(level.spawn.y // TILE)
+        count = round(MOLES.at(self.difficulty))
         cells = []
         for col, row in spots:
-            if len(cells) >= MOLES:
+            if len(cells) >= count:
                 break
             if (max(abs(col - start[0]), abs(row - start[1])) > MOLE_SAFE_RADIUS
                     and all(max(abs(col - c), abs(row - w)) > MOLE_SPACING for c, w in cells)
@@ -753,7 +775,7 @@ class Game:
         lines = [
             f"Tiles destroyed: {self.tiles_destroyed}   Enemies defeated: {self.enemies_defeated}",
             f"Tile pos: {col}, {row}   " + (f"Test level {self.test + 1}: {self.level.test_name}"
-                                            if self.level.test_name else f"Seed: {self.level.seed}"),
+                                            if self.level.test_name else f"Seed: {self.level.seed}   Difficulty: {self.difficulty}"),
             self._exit_hint(),
             f"Ladders: {self.ladders_left}",
         ]
