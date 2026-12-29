@@ -121,14 +121,17 @@ class Player:
             return False
         self.health = max(0, self.health - amount)
         self.invulnerable = INVULNERABLE_TIME
-        self.stun = HURT_STUN_TIME
-        self.climbing = None  # knocked off any ladder
         speed_x, vel_y = knockback or (HURT_KNOCKBACK[0], -HURT_KNOCKBACK[1])
-        away = 1 if self.rect.centerx >= from_x else -1
-        self.vel.x = away * speed_x
-        self.vel.y = vel_y
+        self.shove(1 if self.rect.centerx >= from_x else -1, speed_x, vel_y)
         self.was_hurt = True
         return True
+
+    def shove(self, direction: int, speed_x: float, vel_y: float):
+        """Knock back without hurting. Input is ignored for a moment, as after a hit."""
+        self.stun = HURT_STUN_TIME
+        self.climbing = None  # knocked off any ladder
+        self.vel.x = direction * speed_x
+        self.vel.y = vel_y
 
     def bounce(self):
         """Pop upward after stomping an enemy."""

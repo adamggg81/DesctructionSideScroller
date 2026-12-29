@@ -17,7 +17,7 @@ from .level import DIRT, EMPTY, STONE, TILE_TYPES, TNT, Level
 from .player import DIRECTIONS, Player
 from .settings import (
     ARROW_DAMAGE, BAT_ROOM_CHANCE, BOULDER_DAMAGE, BOULDER_ENEMY_COOLDOWN, BOULDER_KNOCKBACK,
-    BOULDER_SPEED_X, CORPSE_BLAST_DAMAGE, CORPSE_BLAST_KNOCKBACK, CORPSE_BLAST_RADIUS, DIFFICULTY,
+    BOULDER_SHOVE, BOULDER_SPEED_X, CORPSE_BLAST_DAMAGE, CORPSE_BLAST_KNOCKBACK, CORPSE_BLAST_RADIUS, DIFFICULTY,
     EXIT_COLOR, FPS, FROG_CROAK_GAP, FROG_ROOM_CHANCE, FROG_WATER_ROOM_CHANCE, FROG_WATER_ROOM_RANGE, LADDER_START_COUNT,
     LAVA_DAMAGE, LAVA_ENEMY_COOLDOWN, LAVA_KNOCK_UP, LAVA_PLAYER_OPACITY, LAVA_PLAYER_OUTLINE, MAX_DIFFICULTY, MAX_DT,
     MOLE_LAVA_SPACING, MOLE_ROCK_RADIUS, MOLE_SAFE_RADIUS, MOLE_SPACING, MOLES, PLAYER_MAX_HEALTH,
@@ -535,8 +535,8 @@ class Game:
 
     def roll_boulders(self, dt: float):
         """Move the rolling boulders. Each breaks the terrain that turns it around, lights TNT, smashes
-        spikes, bounces off other boulders, and hurts anyone it touches, from any side. Bodies don't
-        slow it down."""
+        spikes, bounces off other boulders, and hurts anyone it touches, from any side, or just shoves them
+        if it's slow. Bodies don't slow it down."""
         player = self.player
         for boulder in self.boulders:
             if not boulder.rolling:
@@ -554,6 +554,7 @@ class Game:
             if smashed:
                 self.spikes = [s for s in self.spikes if s not in smashed]
             if not boulder.dangerous:
+                self.shove_aside(boulder, heading)
                 continue
             speed_x, speed_up = BOULDER_KNOCKBACK
             if not player.dead and boulder.rect.colliderect(player.rect):
@@ -564,6 +565,20 @@ class Game:
                     enemy.take_damage(BOULDER_DAMAGE)  # a killed enemy's body keeps the knockback
                     enemy.boulder_cooldown = BOULDER_ENEMY_COOLDOWN
                     enemy.vel.update(heading * speed_x, -speed_up)
+
+    def shove_aside(self, boulder: Boulder, heading: int):
+        """A boulder too slow to hurt still knocks whoever it touches clear, away from its center."""
+        speed_x, speed_up = BOULDER_SHOVE
+
+        def away(body: pygame.Rect) -> int:
+            dx = body.centerx - boulder.rect.centerx
+            return (1 if dx > 0 else -1) if dx else heading
+
+        if not self.player.dead and boulder.rect.colliderect(self.player.rect):
+            self.player.shove(away(self.player.rect), speed_x, -speed_up)
+        for enemy in self.enemies:
+            if enemy.alive and boulder.rect.colliderect(enemy.rect):
+                enemy.vel.update(away(enemy.rect) * speed_x, -speed_up)
 
     def boulder_hit(self, struck: pygame.Rect, heading: int):
         """A boulder slammed into terrain or TNT."""

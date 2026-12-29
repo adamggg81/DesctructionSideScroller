@@ -7,7 +7,7 @@ slows it along the floor. Boulders that meet swap speeds, like equally heavy bal
 rest is set rolling again, and the one that hit it stops. One that lands on another rolls along on top of it. The game resolves what it hits (see Game.roll_boulders).
 
 Stopping: a solid block has to line up with the grid. So once it's down to BOULDER_CREEP_SPEED it
-slows no further, but creeps on, harmless by now, to the next column edge. There it becomes a
+slows no further, but creeps on to the next column edge. There it becomes a
 resting PushBlock, or drops straight down first if it's in the air.
 """
 
@@ -18,7 +18,9 @@ import pygame
 
 from .enemies.base import PhysicsBody
 from .push_block import PushBlock
-from .settings import BOULDER_BOUNCE_LOSS, BOULDER_CREEP_SPEED, BOULDER_FRICTION, BOULDER_SPEED_X, TILE
+from .settings import (
+    BOULDER_BOUNCE_LOSS, BOULDER_CREEP_SPEED, BOULDER_DAMAGE_SPEED, BOULDER_FRICTION, BOULDER_SPEED_X, TILE,
+)
 from .tiles import BOULDER, EMPTY
 
 ROCK = (128, 112, 98)
@@ -49,7 +51,8 @@ class Boulder(PhysicsBody, PushBlock):
 
     @property
     def dangerous(self) -> bool:
-        return self.rolling and abs(self.vel.x) > BOULDER_CREEP_SPEED
+        """Fast enough to hurt. A slower one only shoves (see Game.roll_boulders)."""
+        return self.rolling and abs(self.vel.x) >= BOULDER_DAMAGE_SPEED
 
     def roll(self, dt: float, level, others=()):
         """Move for one frame. `others` are all the boulders, which it can run into.
@@ -106,7 +109,7 @@ class Boulder(PhysicsBody, PushBlock):
         mine, theirs = self.vel.x, other.vel.x
         if (mine - theirs) * self.direction < 1:
             return  # only touching: it isn't catching up
-        self.bumped = self.dangerous or other.dangerous
+        self.bumped = max(abs(mine), abs(theirs)) > BOULDER_CREEP_SPEED
 
         def after(vel_x):
             speed = max(abs(vel_x) * (1 - BOULDER_BOUNCE_LOSS), BOULDER_CREEP_SPEED)

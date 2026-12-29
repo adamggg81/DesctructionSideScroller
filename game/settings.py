@@ -230,9 +230,12 @@ BOULDER_SPEED_X = 300.0      # px/s a boulder starts rolling at: positive is rig
 BOULDER_BOUNCE_LOSS = 0.02    # share of its speed lost each time it hits terrain or another boulder (0.2 = 20%; 1 stops it at once)
 BOULDER_FRICTION = 5.0      # px/s of speed lost per second while rolling on a floor, not in the air. At 0 only
                              # bounces slow it, and it can keep going for over a minute
-BOULDER_CREEP_SPEED = 40.0   # px/s: once it's this slow it's harmless, and creeps on to the next column edge to stop
+BOULDER_DAMAGE_SPEED = 100.0 # px/s: slower than this it does no damage, and only shoves whoever it touches out of its way
+BOULDER_CREEP_SPEED = 40.0   # px/s: once it's this slow it creeps on to the next column edge to stop
 BOULDER_DAMAGE = 1           # to the player and to enemies it rolls into
-BOULDER_KNOCKBACK = HURT_KNOCKBACK  # (sideways speed, the way it's rolling; upward speed)
+BOULDER_KNOCKBACK = HURT_KNOCKBACK  # (sideways speed, upward speed) when it does damage
+BOULDER_SHOVE = (180.0, launch_speed(0.6))  # the same for a harmless shove: 0.6 tiles up. Keep the sideways speed above
+                             # BOULDER_DAMAGE_SPEED, so whoever it shoves gets clear of it
 BOULDER_ENEMY_COOLDOWN = 1.0 # s before a boulder can hurt the same enemy again (the player uses INVULNERABLE_TIME)
 
 # ---------------------------------------------------------------------- water
