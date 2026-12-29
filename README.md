@@ -29,6 +29,7 @@ pygame-ce is used because the original `pygame` package has no build for Python 
 - **M**: mute / unmute the music
 - **R**: generate a new level (in a test level: restart it)
 - **1-9**: load a test level; **0**: back to random levels (see Test levels below)
+- **PageUp / PageDown**: raise / lower the difficulty and start a new level with it, for debugging (see Difficulty below)
 - **Esc**: quit
 
 ### Gamepad
@@ -111,7 +112,7 @@ Difficulty is a whole number starting at 1, with no upper limit. Set the one the
 - To make something first show up later, give its ramp a `since`. `Ramp(0.1, 0.5, since=4, until=8)` is 0 below difficulty 4, 0.1 at 4 and 0.5 from 8 on. In code, read it with `.at(self.difficulty)`.
 - The percentages are the chance per room, before the limit. A room that rolls more enemies than the limit loses random ones until it fits.
 - The limit is on where enemies start: they can still wander or chase you into another room. Moles live in the rock between rooms, so they don't count toward it.
-- There's no progression between levels yet: every new level uses the same difficulty.
+- There's no progression between levels yet: every new level uses the same difficulty. For debugging, **PageUp** and **PageDown** change it in game and start a new level (a test level just restarts). They stay between 1 and `MAX_DIFFICULTY`, which is worked out from the ramps: the highest `until` of any of them. At either limit the key does nothing.
 
 ## TNT
 

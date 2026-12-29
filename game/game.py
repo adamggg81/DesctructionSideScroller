@@ -17,7 +17,7 @@ from .player import DIRECTIONS, Player
 from .settings import (
     ARROW_DAMAGE, BAT_ROOM_CHANCE, CORPSE_BLAST_DAMAGE, CORPSE_BLAST_KNOCKBACK, CORPSE_BLAST_RADIUS, DIFFICULTY,
     EXIT_COLOR, FPS, FROG_CROAK_GAP, FROG_ROOM_CHANCE, FROG_WATER_ROOM_CHANCE, FROG_WATER_ROOM_RANGE, LADDER_START_COUNT,
-    LAVA_DAMAGE, LAVA_ENEMY_COOLDOWN, LAVA_KNOCK_UP, LAVA_PLAYER_OPACITY, LAVA_PLAYER_OUTLINE, MAX_DT,
+    LAVA_DAMAGE, LAVA_ENEMY_COOLDOWN, LAVA_KNOCK_UP, LAVA_PLAYER_OPACITY, LAVA_PLAYER_OUTLINE, MAX_DIFFICULTY, MAX_DT,
     MOLE_LAVA_SPACING, MOLE_ROCK_RADIUS, MOLE_SAFE_RADIUS, MOLE_SPACING, MOLES, PLAYER_MAX_HEALTH,
     ROOM_MAX_ENEMIES, SCREEN_HEIGHT, SCREEN_WIDTH, SKELETON_ROOM_CHANCE, SPIKE_CEILING_RUNS, SPIKE_DAMAGE, SPIKE_ENEMY_COOLDOWN,
     SPIKE_SAFE_RADIUS, STOMP_TOLERANCE, STRIKE_COOLDOWN, STRIKE_KNOCKBACK, ARROW_KNOCKBACK, TEXT_COLOR, TILE, TITLE, ZOMBIE_ROOM_CHANCE,
@@ -240,6 +240,10 @@ class Game:
                     if number == 0 or number <= len(test_levels.LEVELS):
                         self.test = number - 1 if number else None
                         self.new_level()
+                elif event.key == pygame.K_PAGEUP:
+                    self.change_difficulty(1)
+                elif event.key == pygame.K_PAGEDOWN:
+                    self.change_difficulty(-1)
                 elif event.key == pygame.K_g:
                     self.show_grid = not self.show_grid
                 elif event.key == pygame.K_m:
@@ -255,6 +259,14 @@ class Game:
             elif event.type == pygame.KEYUP and event.key in JUMP_KEYS:
                 self.player.release_jump()
         self.handle_gamepad()
+
+    def change_difficulty(self, step: int):
+        """Debug: step the difficulty, within 1 to MAX_DIFFICULTY, and start a new level with it.
+        Does nothing at the limit. A test level just restarts, since it ignores the difficulty."""
+        difficulty = max(1, min(MAX_DIFFICULTY, self.difficulty + step))
+        if difficulty != self.difficulty:
+            self.difficulty = difficulty
+            self.new_level()
 
     def handle_gamepad(self):
         """Gamepad button presses. Held ones (move, crouch, strike) are read in update()."""
@@ -784,7 +796,7 @@ class Game:
         controls = [
             "A/D move   SPACE jump   SHIFT crouch/crawl   J/click: strike (hold W/S: up/down)   G grid   R new level",
             "Right-click: place ladder   hold W/S at a ladder: climb   SPACE: jump off   W/UP at door: exit",
-            f"1-{min(9, len(test_levels.LEVELS))}: test levels (R restarts one)   0: back to random levels   M mute",
+            f"1-{min(9, len(test_levels.LEVELS))}: test levels (R restarts one)   0: back to random levels   PgUp/PgDn: difficulty   M mute",
         ]
         if self.gamepad.connected:  # SNES-style button names
             controls.append("Gamepad: B jump   Y strike   X ladder   L/R crouch   Up at door: exit   Select+Start: new level")
