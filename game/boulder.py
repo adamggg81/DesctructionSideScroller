@@ -32,6 +32,7 @@ SPIN_FRAMES = 32  # pictures per full turn
 
 class Boulder(PhysicsBody, PushBlock):
     TILE_ID = BOULDER
+    HOLDS_LIQUID = False  # see OPEN_TILES in liquid.py
 
     def __init__(self, col: int, row: int, vel_x: float = BOULDER_SPEED_X):
         """`vel_x`: px/s it starts rolling at, negative for left. With 0 it starts as a resting
@@ -128,9 +129,7 @@ class Boulder(PhysicsBody, PushBlock):
         if self.in_grid:
             col, row = self.cell
             level.set(col, row, EMPTY)
-            if self.slide_dir:  # let water and lava back into the part of the cell it was leaving
-                for liquid in level.liquids:
-                    liquid.tile_changed(col - self.slide_dir, row)
+            if self.slide_dir:
                 level.sliding = [r for r in level.sliding if r is not self.rect]
                 self.slide_dir = 0
         self.in_grid = False

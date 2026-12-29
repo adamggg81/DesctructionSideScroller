@@ -21,6 +21,7 @@ from .tiles import EMPTY
 class PushBlock:
     TILE_ID = EMPTY  # subclasses: the tile it is in the grid while it rests
     lit = False      # only TNT burns
+    HOLDS_LIQUID = True  # water and lava can't get into its cell
 
     def __init__(self, col: int, row: int):
         self.rect = pygame.Rect(col * TILE, row * TILE, TILE, TILE)
@@ -65,8 +66,9 @@ class PushBlock:
             self.x += self.slide_dir * distance
         before = self.rect.copy()
         self.rect.x = round(self.x)
-        for liquid in level.liquids:
-            liquid.block_moved(before, self.rect)
+        if self.HOLDS_LIQUID:
+            for liquid in level.liquids:
+                liquid.block_moved(before, self.rect)
         return max(0.0, left_over)
 
     def update(self, dt: float, level, floor_cells: set, bodies: list[pygame.Rect]) -> bool:

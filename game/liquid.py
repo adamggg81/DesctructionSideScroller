@@ -33,6 +33,7 @@ from .tiles import BOULDER, EMPTY, FLORA_TOP_MASK, GRASS, METAL, TILE_TYPES, TNT
 
 N = WATER_CELLS_PER_TILE
 CELL = TILE // N        # px
+OPEN_TILES = (EMPTY, BOULDER)  # liquid flows freely past a boulder, which is round and fills no cell completely
 FULL = 0.9              # a cell this full holds up the liquid above it
 LEVEL_EPS = 0.005       # neighbours closer than this count as level, so liquid comes to rest
 TRACE = 0.003           # less than this is dropped
@@ -79,7 +80,7 @@ class Liquid:
         self.width = level.cols * N
         self.solid = bytearray()  # per liquid cell; the level's border keeps neighbours in range
         for row in level.grid:
-            self.solid += b"".join((b"\0" if tile == EMPTY else b"\1") * N for tile in row) * N
+            self.solid += b"".join((b"\0" if tile in OPEN_TILES else b"\1") * N for tile in row) * N
         self.amount = [0.0] * len(self.solid)
         self.active: set[int] = set()
         self.touched: set[int] = set()  # every cell that was active this frame
@@ -108,7 +109,7 @@ class Liquid:
     def tile_changed(self, col: int, row: int):
         """A tile was broken or placed: let the liquid around it react."""
         cells = self._tile_cells(col, row)
-        filled = self.level.grid[row][col] != EMPTY
+        filled = self.level.grid[row][col] not in OPEN_TILES
         for k in cells:
             self.solid[k] = filled
         if filled:
@@ -474,8 +475,6 @@ class Liquid:
         for row in range((drawn.top + oy) // TILE, (drawn.bottom - 1 + oy) // TILE + 1):
             for col in range((drawn.left + ox) // TILE, (drawn.right - 1 + ox) // TILE + 1):
                 tile = level.get(col, row)
-                if tile == BOULDER:
-                    self._fill_behind(overlay, col * TILE - ox, row * TILE - oy)
                 if tile not in TILE_TYPES:
                     continue
                 open_x = [side for side in (-1, 1) if not solid(col + side, row)]
@@ -507,25 +506,13 @@ class Liquid:
                                           _corner_cuts(radius, 0 if dy < 0 and grassy else TILE_OUTLINE))
 
     @staticmethod
-    def _fill_behind(overlay, left: int, top: int):
-        """Carry the liquid beside a resting boulder across its cell: the boulder is round, so there
-        would be dry corners around it. Row by row, with the pixel to its left or else its right."""
-        width, height = overlay.get_size()
-        for y in range(max(0, top), min(height, top + TILE)):
-            for x in (left - 1, left + TILE):
-                color = overlay.get_at((x, y)) if 0 <= x < width else None
-                if color and color.a:
-                    overlay.fill(color, (left, y, TILE, 1))
-                    break
-
-    @staticmethod
     def _repeat(overlay, area: pygame.Rect, dx: int, dy: int):
         """Copy the strip of liquid next to `area`, on its (dx, dy) side, into it."""
         overlay.blit(overlay, area, area.move(dx * TILE_OUTLINE, dy * TILE_OUTLINE), pygame.BLEND_RGBA_MAX)
 
     def _fill_corner(self, overlay, col, row, dx, dy, left, top, cuts):
         """Fill a rounded corner, row by row, with the pixel beside it. `cuts` has each row's width.
-        With TNT or a boulder beside it, it's filled column by column with the pixel above or below instead."""
+        With TNT beside it, it's filled column by column with the pixel above or below instead."""
         if self._block_in(col + dx, row):
             y = top - 1 if dy < 0 else top + TILE
             if 0 <= y < overlay.get_height():
@@ -551,9 +538,9 @@ class Liquid:
                     overlay.fill(color, (left if dx < 0 else left + TILE - cut, y, cut, 1))
 
     def _block_in(self, col: int, row: int) -> bool:
-        """TNT or a boulder is in a cell, or still sliding out of it."""
+        """TNT is in a cell, or a block still sliding out of it."""
         level = self.level
-        return level.get(col, row) in (TNT, BOULDER) or level.cell_rect(col, row).collidelist(level.sliding) != -1
+        return level.get(col, row) == TNT or level.cell_rect(col, row).collidelist(level.sliding) != -1
 
     @staticmethod
     def _fill_run(overlay, run, ox: int, y: int):

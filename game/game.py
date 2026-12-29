@@ -481,12 +481,12 @@ class Game:
                 or lava.burns(pygame.Rect(block.left, block.top - 1, block.width, 1)))
 
     def lava_blockers(self) -> list[pygame.Rect]:
-        """Everything that lava can't turn to stone around (see Level.cool_lava). Blocks at rest
-        aren't here: their cells are solid, so there's no lava in them."""
+        """Everything that lava can't turn to stone around (see Level.cool_lava). TNT at rest
+        isn't here: no lava gets into its cell. A boulder's can fill up, so they all are."""
         return [self.player.rect, self.exit_door.rect, *(e.rect for e in self.enemies if e.alive),
                 *(c.rect for c in self.corpses), *(s.rect for s in self.spikes),
-                *(ladder.rect for ladder in self.ladders), *(b.rect for b in self.blocks if b.loose),
-                *self.rolling_rects()]
+                *(ladder.rect for ladder in self.ladders), *(t.rect for t in self.tnts if t.loose),
+                *(b.rect for b in self.boulders)]
 
     def push_blocks(self, dt: float, move: int):
         """Slide blocks along, and start one sliding if the player walks against it. Runs
@@ -829,7 +829,7 @@ class Game:
         for liquid in self.level.liquids:
             liquid.draw(self.screen, offset)  # over the bodies, so they look submerged
         self._draw_player_in_lava(offset)
-        for block in self.blocks:
+        for block in self.tnts:
             if block.slide_dir and block.rect.colliderect(view):
                 block.draw(self.screen, offset)  # again, over the liquid cells it only partly covers
         self.effects.draw(self.screen, offset)
