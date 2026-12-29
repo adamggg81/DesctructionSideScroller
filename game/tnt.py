@@ -1,6 +1,7 @@
-"""TNT: a 1x1 explosive block. Striking it, shooting it with an arrow or catching it in a
-blast lights it: it flashes TNT_FLASHES times, the way a defeated enemy's body does, then
-explodes. The game resolves the blast (see Game.explode); this module moves and draws TNT.
+"""TNT: a 1x1 explosive block. Striking it, shooting it with an arrow, catching it in a
+blast or sinking it in lava lights it: it flashes TNT_FLASHES times, the way a defeated enemy's
+body does, then explodes. The game resolves the blast (see Game.explode); this module moves and
+draws TNT.
 
 A resting block sits in the level grid as the TNT tile, so it's solid like terrain. If
 what's under it is dug out it leaves the grid and falls (it isn't solid while falling) until

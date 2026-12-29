@@ -179,7 +179,7 @@ TNT_BURIED = 100              # TNT blocks per level sealed inside dirt (all 8 n
 TNT_ON_FLOOR = 50            # TNT blocks per level sitting on cave floors
 TNT_SPACING = 3              # tiles kept between TNT blocks, and between floor TNT and spike pits
 TNT_SAFE_RADIUS = 10         # tiles around the player's start kept free of TNT
-TNT_FLASHES = 3              # once lit (struck, shot or caught in a blast) it flashes this many times...
+TNT_FLASHES = 3              # once lit (struck, shot, caught in a blast or sunk in lava) it flashes this many times...
 TNT_FLASH_INTERVAL = 0.5     # ...a flash starting every this many seconds...
 TNT_FLASH_TIME = 0.15        # ...each lasting this long, then explodes (same rhythm as a corpse)
 TNT_BLAST_RADIUS = 2         # tiles reached in every direction: 2 = 5x5
@@ -187,6 +187,10 @@ TNT_BLAST_DAMAGE = 1         # to the player and to enemies anywhere in the blas
 TNT_BLAST_KNOCKBACK = 300.0  # sideways speed given to enemies caught in the blast
 TNT_PUSH_SPEED = 180.0       # px/s a pushed block slides, and the player behind it (RUN_SPEED is 220)
 TNT_PUSH_DELAY = 0.15         # s of walking against a resting block before it moves, so a brush doesn't shove it
+TNT_LAVA_DEPTH = 0.5         # lava this far up either side of a block lights it (0-1, 1 = its full height)
+TNT_LAVA_STAGGER = True      # True: check only some of the blocks for lava each frame, taking turns, to save time.
+                             # False: check them all every frame
+TNT_LAVA_STAGGER_FRAMES = 10  # how many frames a full round takes, so the most a block can light late (10 = 1/6 s)
 
 # ---------------------------------------------------------------------- water
 WATER_POOLS = 14                # pools dug into cave floors per level (fewer if they don't fit)

@@ -21,7 +21,8 @@ from .settings import (
     MOLE_LAVA_SPACING, MOLE_ROCK_RADIUS, MOLE_SAFE_RADIUS, MOLE_SPACING, MOLES, PLAYER_MAX_HEALTH,
     SCREEN_HEIGHT, SCREEN_WIDTH, SKELETON_ROOM_CHANCE, SPIKE_CEILING_RUNS, SPIKE_DAMAGE, SPIKE_ENEMY_COOLDOWN,
     SPIKE_SAFE_RADIUS, STOMP_TOLERANCE, STRIKE_COOLDOWN, STRIKE_KNOCKBACK, ARROW_KNOCKBACK, TEXT_COLOR, TILE, TITLE, ZOMBIE_ROOM_CHANCE,
-    TNT_BLAST_DAMAGE, TNT_BLAST_KNOCKBACK, TNT_BLAST_RADIUS, TNT_PUSH_DELAY, TNT_PUSH_SPEED,
+    TNT_BLAST_DAMAGE, TNT_BLAST_KNOCKBACK, TNT_BLAST_RADIUS, TNT_LAVA_DEPTH, TNT_LAVA_STAGGER,
+    TNT_LAVA_STAGGER_FRAMES, TNT_PUSH_DELAY, TNT_PUSH_SPEED,
 )
 from .spikes import CEILING, Spike, place_spikes
 from . import test_levels
@@ -73,6 +74,7 @@ class Game:
         self.spikes: list[Spike] = self.spawn_spikes()
         self.tnts: list[Tnt] = [Tnt(col, row) for col, row in self.level.tnt_cells]
         self.push_time = 0.0  # s the player has been walking against a TNT block
+        self.tnt_lava_turn = 0  # which share of the TNT is checked for lava next (TNT_LAVA_STAGGER)
         self.corpses: list[Corpse] = []
         self.arrows: list[Arrow] = []
 
@@ -386,7 +388,8 @@ class Game:
                     enemy.vel.y = vel_y
 
     def burn_in_lava(self):
-        """Hurt anyone touching lava. The player is thrown upward but keeps their sideways speed."""
+        """Hurt anyone touching lava, and light TNT sunk in it. The player is thrown upward but
+        keeps their sideways speed."""
         lava, player = self.level.lava, self.player
         if lava not in self.level.liquids:
             return
@@ -398,6 +401,23 @@ class Game:
             if enemy.alive and enemy.lava_cooldown <= 0 and lava.burns(enemy.rect):
                 enemy.take_damage(LAVA_DAMAGE)
                 enemy.lava_cooldown = LAVA_ENEMY_COOLDOWN
+        blocks = self.tnts
+        if TNT_LAVA_STAGGER:
+            blocks = blocks[self.tnt_lava_turn::TNT_LAVA_STAGGER_FRAMES]
+            self.tnt_lava_turn = (self.tnt_lava_turn + 1) % TNT_LAVA_STAGGER_FRAMES
+        for block in blocks:
+            if not block.lit and self.in_deep_lava(block.rect) and block.ignite():
+                self.play_sound("fuse", block.rect.center)  # no shake: it may be far away
+
+    def in_deep_lava(self, block: pygame.Rect) -> bool:
+        """Lava comes at least TNT_LAVA_DEPTH of the way up either side of a TNT block, or is on
+        top of it. A resting block is solid, with no lava in its own cell, so this looks just outside it."""
+        lava = self.level.lava
+        sides = (pygame.Rect(block.left - 1, block.top, 1, block.height),
+                 pygame.Rect(block.right, block.top, 1, block.height))
+        # On top: in a 1-wide hole, that's where the lava the block pushes out goes
+        return (max(lava.sense(side)[0] for side in sides) >= TNT_LAVA_DEPTH * block.height
+                or lava.burns(pygame.Rect(block.left, block.top - 1, block.width, 1)))
 
     def lava_blockers(self) -> list[pygame.Rect]:
         """Everything that lava can't turn to stone around (see Level.cool_lava). TNT at rest

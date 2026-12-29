@@ -48,20 +48,21 @@ Change the buttons with `GAMEPAD_BUTTONS` in `game/settings.py`. Muting, the gri
 
 Small hand-made levels for playtesting specific situations, defined as ASCII maps in `game/test_levels.py`. Load one with the number keys in game (**0** goes back to random levels, **R** restarts the current one), or start in one with `.venv\Scripts\python main.py --test 2` (or `--test snag_tiles`; `--help` lists them). The newest is first. The number keys only go up to 9, so load the later ones by name.
 
-1. `buried_lava`: lava sealed in the rock, over the ceiling, under the floor between two moles, and beside TNT.
-2. `lava`: a lava pool to drain, water to drop into lava, lava to drop into water, the two side by side, and enemies beyond a lava pool.
-3. `wall_detour`: a bat behind a wall has to fly down and under it to reach you.
-4. `crazy_tnt`: rows of TNT right next to you.
-5. `snag_tiles`: single tiles and short pillars at the bat's hover height (the bat used to get stuck on these).
-6. `wake_range`: bats 6, 9 and 14 tiles away, and one up a shaft too high above you to wake until you climb.
-7. `strike_reach`: bats overhead in a tall room for practicing up-strikes, and a nook with a 1-tile roof that strikes must not reach through.
-8. `winding_tunnel`: a bat in a sealed cave above you, joined to your room only by a winding 1-tile tunnel.
-9. `mixed`: bats with a zombie, a skeleton, TNT and spikes.
-10. `water`: a pool to drain through its wall, one overhead to break from below, and one with TNT against its wall.
-11. `push`: TNT to push into another block, a hole, over spikes, out from under a stack, against a zombie and off a ledge.
-12. `mole_dig`: moles tunneling through the rock under you, around metal and TNT and through stone.
-13. `crawl`: a 1-tile tunnel, TNT under a ceiling spike, a ledge to crawl off, a flooded passage, and a tunnel with a pit in its floor.
-14. `frog`: frogs over steps, behind a 4-tile wall, beyond a 1-tile tunnel, in a pool and past a spike pit.
+1. `lava_tnt`: TNT to push into a deep lava pool, a 1-deep one and a 1-wide hole, a puddle too shallow to light it, and lava overhead to strike loose beside it.
+2. `buried_lava`: lava sealed in the rock, over the ceiling, under the floor between two moles, and beside TNT.
+3. `lava`: a lava pool to drain, water to drop into lava, lava to drop into water, the two side by side, and enemies beyond a lava pool.
+4. `wall_detour`: a bat behind a wall has to fly down and under it to reach you.
+5. `crazy_tnt`: rows of TNT right next to you.
+6. `snag_tiles`: single tiles and short pillars at the bat's hover height (the bat used to get stuck on these).
+7. `wake_range`: bats 6, 9 and 14 tiles away, and one up a shaft too high above you to wake until you climb.
+8. `strike_reach`: bats overhead in a tall room for practicing up-strikes, and a nook with a 1-tile roof that strikes must not reach through.
+9. `winding_tunnel`: a bat in a sealed cave above you, joined to your room only by a winding 1-tile tunnel.
+10. `mixed`: bats with a zombie, a skeleton, TNT and spikes.
+11. `water`: a pool to drain through its wall, one overhead to break from below, and one with TNT against its wall.
+12. `push`: TNT to push into another block, a hole, over spikes, out from under a stack, against a zombie and off a ledge.
+13. `mole_dig`: moles tunneling through the rock under you, around metal and TNT and through stone.
+14. `crawl`: a 1-tile tunnel, TNT under a ceiling spike, a ledge to crawl off, a flooded passage, and a tunnel with a pit in its floor.
+15. `frog`: frogs over steps, behind a 4-tile wall, beyond a 1-tile tunnel, in a pool and past a spike pit.
 
 The map legend is at the top of `game/test_levels.py`: one character per tile (`.` open, `#` dirt, `S` stone, `M` metal, `T` TNT, `^`/`v` floor/ceiling spikes, `P` player, `E` exit door, `Z` zombie, `K` skeleton, `F` frog, `B` bat, `D` mole, `~` water, `L` lava). Maps get a metal border and are padded to at least a screen. Test levels place only what their map shows: no random enemies, ceiling spikes or TNT. To add one, put it at the front of `LEVELS`: it gets number key 1 and the others move up one.
 
@@ -98,6 +99,7 @@ For debugging, the HUD shows the door's tile position (its top-left cell) and ho
 - TNT falls if you dig out what's under it, and lands on the next floor. A falling block rests on your head (or an enemy's) instead of passing through, and only becomes solid again once nobody stands in its cell.
 - Striking it, hitting it with an arrow, or catching it in any blast lights it. It flashes 3 times like an exploding body, then blows up. The blast reaches 2 tiles in every direction (5x5, `TNT_BLAST_RADIUS`), breaks destructible tiles, costs you or any enemy caught in it 1 heart (`TNT_BLAST_DAMAGE`), and lights any other TNT inside it, so TNT and bodies can chain.
 - Walk against a TNT block on the same floor as you to push it (`TNT_PUSH_SPEED`), after a short lean (`TNT_PUSH_DELAY`). It slides a whole tile at a time and always finishes the tile. It only moves if the next tile is completely clear: terrain, spikes, enemies, bodies and other TNT all stop it. It falls off ledges and into holes, slides across the tops of spikes in a pit, and can be pushed while lit.
+- Lava lights it too, once it comes halfway up either side of the block (`TNT_LAVA_DEPTH`) or covers the top. The usual flashes follow, and it can't be put out.
 - Striking TNT lights it but doesn't break it, and uses up that swing.
 
 ## Water
