@@ -308,6 +308,17 @@ STRIKE_VERTICAL_REACH = 1.5         # tiles above the head / below the feet an u
 STRIKE_VERTICAL_VISUAL_REACH = 0.75  # tiles past the head / feet the up/down sword tip is drawn (visual only)
 STRIKE_KNOCKBACK = 300.0  # sideways speed a sideways strike adds to the enemies it hits (up/down strikes add none)
 
+# ------------------------------------------------------------------ cut meter
+# Cutting terrain with the sword uses up the meter, and enemy deaths refill it. It starts each level full.
+CUT_METER_MAX = 100.0
+CUT_METER_COST = 1.0         # used by each tile the sword cuts. At 0 the sword can't cut tiles, only hit enemies and TNT
+CUT_METER_KILL_GAIN = 5.0    # refilled by each enemy death, whatever killed it, up to CUT_METER_MAX
+CUT_METER_LOW = 0.2          # 0-1: the bar turns to its warning color at or below this much of a full meter
+CUT_METER_FLASH_TIME = 0.3   # s the bar lights up after a refill, or after trying to cut with it empty
+CUT_METER_COLOR = (90, 190, 230)
+CUT_METER_LOW_COLOR = (240, 150, 50)
+CUT_METER_EMPTY_COLOR = (230, 60, 60)
+
 # --------------------------------------------------------------------- gamepad
 # Buttons for each action, named by position as on an Xbox pad: a = bottom, b = right, x = left,
 # y = top (on a SNES-style pad those are labeled B, A, Y, X). Others: leftshoulder, rightshoulder,
