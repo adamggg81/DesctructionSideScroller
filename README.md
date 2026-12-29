@@ -83,6 +83,14 @@ For debugging, the HUD shows the door's tile position (its top-left cell) and ho
 - **Space** jumps off; for 0.3s afterwards a held W/S won't grab a ladder (`LADDER_REGRAB_DELAY`), so the jump isn't cancelled. Getting hit knocks you off.
 - Ladders aren't solid, enemies ignore them, and nothing breaks them. Tuning: `LADDER_START_COUNT`, `LADDER_HEIGHT`, `CLIMB_SPEED` in `game/settings.py`.
 
+## Cut meter
+
+- The bar under your hearts starts each level full. Each tile you cut with the sword uses 1% (`CUT_METER_COST`), and each enemy death refills 5% (`CUT_METER_KILL_GAIN`), up to full. Any death counts, whatever caused it and wherever it happens.
+- At 0% the sword can't cut tiles: it sparks off them and the bar's rim flashes red. It still hits enemies and lights TNT.
+- Tiles broken by TNT, exploding bodies, boulders, arrows or enemies don't use the meter.
+- You can get stuck with it empty and no enemy in reach. **R** starts over.
+- Tuning: the `CUT_METER_*` values in `game/settings.py`.
+
 ## Health and enemies
 
 - You have 5 hearts. Touching an enemy costs 1 heart, knocks you back, and makes you invulnerable for 1.5 seconds (`INVULNERABLE_TIME`).

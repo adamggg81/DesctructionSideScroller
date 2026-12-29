@@ -1,5 +1,6 @@
 """Top-level game: window, main loop, input and world objects."""
 
+import math
 import random
 
 import pygame
@@ -17,7 +18,9 @@ from .level import DIRT, EMPTY, STONE, TILE_TYPES, TNT, Level
 from .player import DIRECTIONS, Player
 from .settings import (
     ARROW_DAMAGE, BAT_ROOM_CHANCE, BOULDER_DAMAGE, BOULDER_ENEMY_COOLDOWN, BOULDER_KNOCKBACK,
-    BOULDER_SHOVE, BOULDER_SPEED_X, CORPSE_BLAST_DAMAGE, CORPSE_BLAST_KNOCKBACK, CORPSE_BLAST_RADIUS, DIFFICULTY,
+    BOULDER_SHOVE, BOULDER_SPEED_X, CORPSE_BLAST_DAMAGE, CORPSE_BLAST_KNOCKBACK, CORPSE_BLAST_RADIUS,
+    CUT_METER_COLOR, CUT_METER_COST, CUT_METER_EMPTY_COLOR, CUT_METER_FLASH_TIME, CUT_METER_KILL_GAIN, CUT_METER_LOW,
+    CUT_METER_LOW_COLOR, CUT_METER_MAX, DIFFICULTY,
     EXIT_COLOR, FPS, FROG_CROAK_GAP, FROG_ROOM_CHANCE, FROG_WATER_ROOM_CHANCE, FROG_WATER_ROOM_RANGE, LADDER_START_COUNT,
     LAVA_DAMAGE, LAVA_ENEMY_COOLDOWN, LAVA_KNOCK_UP, LAVA_PLAYER_OPACITY, LAVA_PLAYER_OUTLINE, MAX_DIFFICULTY, MAX_DT,
     MOLE_LAVA_SPACING, MOLE_ROCK_RADIUS, MOLE_SAFE_RADIUS, MOLE_SPACING, MOLES, PLAYER_MAX_HEALTH,
@@ -74,6 +77,9 @@ class Game:
         self.croak_cooldown = 0.0  # > 0 while every frog keeps quiet
         self.tiles_destroyed = 0
         self.enemies_defeated = 0
+        self.cut_meter = CUT_METER_MAX  # what's left for cutting tiles with the sword
+        self.meter_gain_flash = 0.0   # > 0 just after an enemy's death refilled it
+        self.meter_empty_flash = 0.0  # > 0 just after a cut failed because it's empty
         self.enemies: list[Enemy] = self.spawn_enemies()
         self.spikes: list[Spike] = self.spawn_spikes()
         self.tnts: list[Tnt] = [Tnt(col, row) for col, row in self.level.tnt_cells]
@@ -369,6 +375,8 @@ class Game:
                 self.explode(corpse.cell, CORPSE_BLAST_RADIUS, CORPSE_BLAST_DAMAGE, CORPSE_BLAST_KNOCKBACK)
         self.corpses = [c for c in self.corpses if not c.exploded]
 
+        self.meter_gain_flash = max(0.0, self.meter_gain_flash - dt)
+        self.meter_empty_flash = max(0.0, self.meter_empty_flash - dt)
         self.strike_cooldown -= dt
         wants_strike = keys[pygame.K_j] or pygame.mouse.get_pressed()[0] or "strike" in pad
         if wants_strike and self.strike_cooldown <= 0 and not self.player.dead:
@@ -703,6 +711,9 @@ class Game:
                 else:
                     self.effects.debris(enemy.center, enemy.COLOR, 18)
                 self.enemies_defeated += 1
+                if self.cut_meter < CUT_METER_MAX:
+                    self.cut_meter = min(CUT_METER_MAX, self.cut_meter + CUT_METER_KILL_GAIN)
+                    self.meter_gain_flash = CUT_METER_FLASH_TIME
         self.enemies = [e for e in self.enemies if e.alive]
 
     def play_hit_sounds(self):
@@ -762,7 +773,8 @@ class Game:
                 block.ignite()  # chain reactions: it goes off after its own flashes
 
     def strike(self, direction: str):
-        """Hit enemies in front of the player; if there are none, break the first solid tile."""
+        """Hit enemies in front of the player; if there are none, break the first solid tile.
+        Only this uses up the cut meter; with it empty, the sword glances off tiles as if they were metal."""
         player = self.player
         player.start_strike(direction)
         self.play_sound("strike")
@@ -795,9 +807,12 @@ class Game:
                 break
             if self.level.get(col, row) == EMPTY:
                 continue
-            if self.break_tile(col, row):
-                self.camera.add_shake(2.5)
+            if self.cut_meter > 0 and self.break_tile(col, row):
+                self.cut_meter = max(0.0, self.cut_meter - CUT_METER_COST)
+                self.camera.add_shake(1)
             else:
+                if self.cut_meter <= 0:
+                    self.meter_empty_flash = CUT_METER_FLASH_TIME
                 center = pygame.Vector2(self.level.cell_rect(col, row).center)
                 self.effects.sparks(center - d * (TILE / 2), d)
                 self.camera.add_shake(1)
@@ -878,6 +893,7 @@ class Game:
         col, row = self.player.rect.x // TILE, self.player.rect.y // TILE
         for i in range(PLAYER_MAX_HEALTH):
             self._heart((22 + i * 28, 22), filled=i < self.player.health)
+        self._cut_meter_bar(pygame.Rect(11, 40, 134, 12))
         lines = [
             f"Tiles destroyed: {self.tiles_destroyed}   Enemies defeated: {self.enemies_defeated}",
             f"Tile pos: {col}, {row}   " + (f"Test level {self.test + 1}: {self.level.test_name}"
@@ -886,7 +902,7 @@ class Game:
             f"Ladders: {self.ladders_left}",
         ]
         for i, text in enumerate(lines):
-            self._text(text, (10, 42 + i * 20))
+            self._text(text, (10, 58 + i * 20))
         controls = [
             "A/D move   SPACE jump   SHIFT crouch/crawl   J/click: strike (hold W/S: up/down)   G grid   R new level",
             "Right-click: place ladder   hold W/S at a ladder: climb   SPACE: jump off   W/UP at door: exit",
@@ -930,6 +946,21 @@ class Game:
         pygame.draw.circle(self.screen, color, (x - 5, y - 3), 6)
         pygame.draw.circle(self.screen, color, (x + 5, y - 3), 6)
         pygame.draw.polygon(self.screen, color, [(x - 11, y - 1), (x + 11, y - 1), (x, y + 11)])
+
+    def _cut_meter_bar(self, bar: pygame.Rect):
+        share = self.cut_meter / CUT_METER_MAX
+        color = CUT_METER_LOW_COLOR if share <= CUT_METER_LOW else CUT_METER_COLOR
+        rim = (15, 15, 20)
+        if self.meter_empty_flash > 0:
+            rim = CUT_METER_EMPTY_COLOR
+        elif self.meter_gain_flash > 0:
+            color = rim = (255, 255, 255)
+        pygame.draw.rect(self.screen, rim, bar.inflate(4, 4), border_radius=4)
+        pygame.draw.rect(self.screen, (45, 48, 58), bar, border_radius=2)
+        if share > 0:
+            fill = pygame.Rect(bar.topleft, (max(1, round(bar.width * share)), bar.height))
+            pygame.draw.rect(self.screen, color, fill, border_radius=2)
+        self._text(f"{math.ceil(share * 100)}%", (bar.right + 8, bar.top - 3))
 
     def _text(self, text, pos, alpha=255):
         shadow = self.font.render(text, True, (0, 0, 0))
