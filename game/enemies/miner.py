@@ -1,7 +1,7 @@
 """Miner: chases like a zombie, lobbing pickaxes over your head and now and then a stick of dynamite.
 
 Its throws come down a few tiles away, so the safe place to be is right in front of it. At a ledge it
-walks off if you're below, and otherwise takes a blind running jump.
+walks off if you're below, and otherwise takes a blind running jump. It also jumps over low obstacles.
 """
 
 import random
@@ -9,7 +9,7 @@ import random
 import pygame
 
 from ..settings import (
-    MINER_BELOW_MARGIN, MINER_DYNAMITE_CHANCE, MINER_JUMP_HEIGHT, MINER_JUMP_SPEED_X, MINER_RETREAT_SPEED,
+    MINER_BELOW_MARGIN, MINER_CLIMB_CLEARANCE, MINER_CLIMB_HEIGHT, MINER_DYNAMITE_CHANCE, MINER_JUMP_HEIGHT, MINER_JUMP_SPEED_X, MINER_RETREAT_SPEED,
     MINER_THROW_COOLDOWN, MINER_THROW_HEADROOM, MINER_THROW_RANGE, MINER_WINDUP_TIME, TILE, ZOMBIE_SPEED, launch_speed,
 )
 from ..tnt import draw_dynamite
@@ -40,7 +40,7 @@ class Miner(Zombie):
         self.holding_dynamite = False
         self.low_throw = False  # no room overhead: it holds the dynamite in front of it instead
         self.dynamite = None    # the one it threw, until that explodes
-        self.jump_dir = 0       # -1 or 1 during a jump off a ledge
+        self.jump_dir = 0       # -1 or 1 during a jump off a ledge or over an obstacle
 
     # --------------------------------------------------------------------- AI
     def think(self, dt, level, player):
@@ -69,13 +69,31 @@ class Miner(Zombie):
         elif self.chasing:
             target = self.chase(player)
             below = player.rect.bottom - self.rect.bottom >= MINER_BELOW_MARGIN * TILE
-            if self.on_ground and not below and self.ledge_ahead(level, self.facing):
-                self.jump_dir = self.facing
-                self.vel.update(self.facing * MINER_JUMP_SPEED_X, -launch_speed(MINER_JUMP_HEIGHT))
+            obstacle = self.obstacle_ahead(level) if self.on_ground else 0
+            if obstacle:
+                self.jump(obstacle + MINER_CLIMB_CLEARANCE)
+            elif self.on_ground and not below and self.ledge_ahead(level, self.facing):
+                self.jump(MINER_JUMP_HEIGHT)
             else:
                 self.walk(target, dt)
         else:
             self.walk(self.idle(dt, level), dt)
+
+    def jump(self, height: float):
+        self.jump_dir = self.facing
+        self.vel.update(self.facing * MINER_JUMP_SPEED_X, -launch_speed(height))
+
+    def obstacle_ahead(self, level) -> int:
+        """Height in tiles of the terrain it's walking into, if it can jump onto that: at most
+        MINER_CLIMB_HEIGHT, with room to rise and to stand on top. Otherwise 0."""
+        col = (self.rect.right if self.facing > 0 else self.rect.left - 1) // TILE
+        feet = (self.rect.bottom - 1) // TILE
+        for height in range(1, MINER_CLIMB_HEIGHT + 1):
+            top = feet - height  # the lowest row its body would be in, up there
+            if (level.is_solid(col, top + 1) and not any(level.is_solid(col, top - k) for k in range(self.HEIGHT_TILES))
+                    and not level.solid_rects(self.rect.move(0, -height * TILE))):
+                return height
+        return 0
 
     def keep_clear(self) -> float:
         """Speed to move at while its own dynamite burns: stand and wait, or back away if it's too close."""
