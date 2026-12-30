@@ -712,7 +712,7 @@ class Game:
                     self.effects.debris(enemy.center, enemy.COLOR, 18)
                 self.enemies_defeated += 1
                 if self.cut_meter < CUT_METER_MAX:
-                    self.cut_meter = min(CUT_METER_MAX, self.cut_meter + CUT_METER_KILL_GAIN)
+                    self.cut_meter = min(CUT_METER_MAX, self.cut_meter + CUT_METER_KILL_GAIN.at(self.difficulty))
                     self.meter_gain_flash = CUT_METER_FLASH_TIME
         self.enemies = [e for e in self.enemies if e.alive]
 
