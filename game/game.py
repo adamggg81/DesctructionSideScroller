@@ -18,7 +18,7 @@ from .enemies import Arrow, Bat, Cannon, Corpse, Enemy, Frog, Mole, Skeleton, Zo
 from .level import DIRT, EMPTY, STONE, TILE_TYPES, TNT, Level
 from .player import DIRECTIONS, Player
 from .settings import (
-    ARROW_DAMAGE, BAT_ROOM_CHANCE, BOULDER_DAMAGE, BOULDER_ENEMY_COOLDOWN, BOULDER_KNOCKBACK,
+    ARROW_DAMAGE, BAT_ROOM_CHANCE, BOULDER_DAMAGE, BOULDER_DAMAGE_SPEED, BOULDER_ENEMY_COOLDOWN, BOULDER_KNOCKBACK,
     BOULDER_SHOVE, BOULDER_SPEED_X, CORPSE_BLAST_DAMAGE, CORPSE_BLAST_KNOCKBACK, CORPSE_BLAST_RADIUS,
     CANNON_HEADROOM, CANNON_MAX_BOULDERS, CANNON_PERCH_HEIGHT, CANNON_ROOM_CHANCE,
     CUT_METER_COLOR, CUT_METER_COST, CUT_METER_EMPTY_COLOR, CUT_METER_FLASH_TIME, CUT_METER_KILL_GAIN, CUT_METER_LOW,
@@ -591,7 +591,7 @@ class Game:
         return self.level.cell_rect(col + direction, row).collidelist(obstacles) == -1
 
     def roll_boulders(self, dt: float):
-        """Move the rolling boulders. Each breaks the terrain that turns it around, lights TNT, smashes
+        """Move the rolling boulders. Each breaks the terrain that turns it around (if it's fast enough), lights TNT, smashes
         spikes, bounces off other boulders and cannons, and hurts anyone it touches, from any side, or just shoves them
         if it's slow. Bodies don't slow it down."""
         player = self.player
@@ -664,7 +664,8 @@ class Game:
         tnt = next((t for t in self.tnts if t.in_grid and t.rect.colliderect(struck)), None)
         if tnt:
             self.ignite(tnt)
-        elif not self.break_tile(struck.centerx // TILE, struck.centery // TILE):
+        elif (boulder.impact_speed < BOULDER_DAMAGE_SPEED  # too slow to break anything: it just bounces off
+              or not self.break_tile(struck.centerx // TILE, struck.centery // TILE)):
             if struck.bottom <= boulder.rect.top:
                 face, into = struck.midbottom, pygame.Vector2(0, -1)
             else:

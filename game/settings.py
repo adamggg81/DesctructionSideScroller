@@ -247,10 +247,11 @@ TNT_LAVA_STAGGER_FRAMES = 10  # how many frames a full round takes, so the most 
 # ---------------------------------------------------------------------- boulders
 BOULDER_SPEED_X = 300.0      # px/s a boulder starts rolling at: positive is right, negative is left. RUN_SPEED is 220.
                              # Keep it between -960 and 960 (TILE / MAX_DT), so it can't skip through a tile
-BOULDER_BOUNCE_LOSS = 0.02    # share of its speed lost each time it hits terrain or another boulder (0.2 = 20%; 1 stops it at once)
+BOULDER_BOUNCE_LOSS = 0.05    # share of its speed lost each time it hits terrain or another boulder (0.2 = 20%; 1 stops it at once)
 BOULDER_FRICTION = 5.0      # px/s of speed lost per second while rolling on a floor, not in the air. At 0 only
                              # bounces slow it, and it can keep going for over a minute
-BOULDER_DAMAGE_SPEED = 100.0 # px/s: slower than this it does no damage, and only shoves whoever it touches out of its way
+BOULDER_DAMAGE_SPEED = 100.0 # px/s: slower than this it does no damage, only shoves whoever it touches out of its way,
+                             # and bounces off terrain without breaking it
 BOULDER_CREEP_SPEED = 40.0   # px/s: once it's this slow it creeps on to the next column edge to stop
 BOULDER_DAMAGE = 1           # to the player and to enemies it rolls into
 BOULDER_KNOCKBACK = HURT_KNOCKBACK  # (sideways speed, upward speed) when it does damage

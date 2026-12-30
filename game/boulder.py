@@ -3,7 +3,7 @@ enemies, until it runs out of speed. Then it's an ordinary block that can be pus
 
 Rolling: it keeps its sideways speed while it falls, and any floor it lands on just carries it.
 Hitting terrain sideways turns it around, minus BOULDER_BOUNCE_LOSS of its speed, and BOULDER_FRICTION
-slows it along the floor. Boulders that meet swap speeds, like equally heavy balls: one at
+slows it along the floor. Below BOULDER_DAMAGE_SPEED it bounces off terrain without breaking it. Boulders that meet swap speeds, like equally heavy balls: one at
 rest is set rolling again, and the one that hit it stops. One that lands on another rolls along on top of it. The game resolves what it hits (see Game.roll_boulders).
 It bounces off a cannon as it does off terrain. One fired from a cannon also breaks a ceiling tile, if
 that's the first tile it touches.
@@ -46,7 +46,8 @@ class Boulder(PhysicsBody, PushBlock):
         self.rolling = vel_x != 0
         self.in_grid = not self.rolling
         self.bumped = False  # hit another boulder or a cannon this frame, hard enough to hear
-        self.struck = None  # rect of the terrain it hit this frame, if it hit hard enough to do damage
+        self.struck = None  # rect of the terrain it hit this frame, if it was faster than a creep
+        self.impact_speed = 0.0  # px/s sideways it was going at when it hit that
         self.source = None  # the cannon that fired it, if one did
         self.fresh = False  # fired from a cannon, and hasn't touched a tile yet
 
@@ -83,6 +84,7 @@ class Boulder(PhysicsBody, PushBlock):
         creeping = speed <= BOULDER_CREEP_SPEED
         speed = max(speed, BOULDER_CREEP_SPEED)
         self.vel.x = direction * speed
+        self.impact_speed = speed
 
         was_on_ground, before_x, before_y = self.on_ground, *self.rect.topleft
         self.apply_physics(dt, level, blockers)

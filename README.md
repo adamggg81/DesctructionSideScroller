@@ -144,10 +144,10 @@ Difficulty is a whole number starting at 1, with no upper limit. Set the one the
 ## Boulders
 
 - A boulder is one tile big and starts rolling at `BOULDER_SPEED_X` (300 px/s; you run at 220): positive is right, negative is left. In random levels cannons fire them (see Health and enemies); they also come from test levels and the **B** key.
-- It falls like anything else and keeps its sideways speed as it does. Hitting terrain sideways breaks that tile (metal survives) and turns it around, losing 2% of its speed (`BOULDER_BOUNCE_LOSS`). Rolling on a floor slows it too (`BOULDER_FRICTION`). A step up counts as a wall.
+- It falls like anything else and keeps its sideways speed as it does. Hitting terrain sideways breaks that tile (metal survives) and turns it around, losing 5% of its speed (`BOULDER_BOUNCE_LOSS`). Rolling on a floor slows it too (`BOULDER_FRICTION`). A step up counts as a wall. Below 100 px/s (`BOULDER_DAMAGE_SPEED`) it bounces off terrain without breaking it.
 - Boulders that hit each other swap speeds: head-on, both turn back; if a fast one catches a slow one, it hands its speed on. One at rest is set rolling again with the speed of the one that hit it, which stops. A creeping one is too slow to do that. Each loses `BOULDER_BOUNCE_LOSS` too.
 - It costs you or an enemy 1 heart (`BOULDER_DAMAGE`) on touch, from any side, without slowing down. Below 100 px/s (`BOULDER_DAMAGE_SPEED`) it does no damage, and just nudges you or the enemy out of its way (`BOULDER_SHOVE`). It smashes spikes, and lights TNT it slams into. Water and lava don't affect it and flow right past it, even at rest, so unlike TNT it can't dam them. Where they meet in its tile, the lava fizzles away instead of turning to stone. Swords and arrows glance off.
-- It always falls into a 1-wide hole, so digging one is a way to trap it. It then uses up its speed against the sides, breaking them if it can.
+- It always falls into a 1-wide hole, so digging one is a way to trap it. It then uses up its speed against the sides, breaking them while it's fast enough.
 - Once it's down to 40 px/s (`BOULDER_CREEP_SPEED`) it creeps on to line up with the grid. From then on it's solid and can be pushed like TNT, but nothing breaks it. Only another boulder gets it rolling again. One that a cannon fired crumbles once the cannon has fired 3 more.
 - Rolling is in `game/boulder.py`. Resting, falling and being pushed is shared with TNT, in `game/push_block.py`. Tuning: the `BOULDER_*` values in `game/settings.py`.
 
