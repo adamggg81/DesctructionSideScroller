@@ -1,7 +1,7 @@
 """Miner: chases like a zombie, lobbing pickaxes over your head and now and then a stick of dynamite.
 
 Its throws come down a few tiles away, so the safe place to be is right in front of it. At a ledge it
-walks off if you're below, and otherwise takes a blind running jump. It also jumps over low obstacles.
+walks off if you're below, and otherwise takes a blind running jump. It also jumps over low obstacles, other enemies included.
 """
 
 import random
@@ -9,8 +9,9 @@ import random
 import pygame
 
 from ..settings import (
-    MINER_BELOW_MARGIN, MINER_CLIMB_CLEARANCE, MINER_CLIMB_HEIGHT, MINER_DYNAMITE_CHANCE, MINER_JUMP_HEIGHT, MINER_JUMP_SPEED_X, MINER_RETREAT_SPEED,
-    MINER_THROW_COOLDOWN, MINER_THROW_HEADROOM, MINER_THROW_RANGE, MINER_WINDUP_TIME, TILE, ZOMBIE_SPEED, launch_speed,
+    MINER_BELOW_MARGIN, MINER_CLIMB_CLEARANCE, MINER_CLIMB_HEIGHT, MINER_DYNAMITE_CHANCE, MINER_HEAD_HOP,
+    MINER_JUMP_HEIGHT, MINER_JUMP_SPEED_X, MINER_LEAP_COOLDOWN, MINER_RETREAT_SPEED, MINER_THROW_COOLDOWN,
+    MINER_THROW_HEADROOM, MINER_THROW_RANGE, MINER_WINDUP_TIME, TILE, ZOMBIE_SPEED, launch_speed,
 )
 from ..tnt import draw_dynamite
 from .thrown import Pickaxe, ThrownDynamite, draw_pickaxe
@@ -27,6 +28,8 @@ HELMET_DARK = (160, 118, 30)
 LAMP = (255, 246, 190)
 WHITE = (255, 255, 255)
 
+LEAP_LOOK = 3  # px ahead that counts as running into an enemy: one walking away keeps a hair's breadth in front
+
 
 class Miner(Zombie):
     MAX_HEALTH = 1
@@ -42,10 +45,18 @@ class Miner(Zombie):
         self.dynamite = None    # the one it threw, until that explodes
         self.jump_dir = 0       # -1 or 1 during a jump off a ledge or over an obstacle
 
+        self.blockers = ()      # the other enemies' rects, kept from update() for looking ahead
+        self.leap_timer = 0.0   # jumps over other enemies wait for this to run out
+
     # --------------------------------------------------------------------- AI
+    def update(self, dt, level, player, blockers=()):
+        self.blockers = blockers
+        super().update(dt, level, player, blockers)
+
     def think(self, dt, level, player):
         self.track(dt, player)
         self.cooldown = max(0.0, self.cooldown - dt)
+        self.leap_timer = max(0.0, self.leap_timer - dt)
         if self.dynamite and self.dynamite.exploded:
             self.dynamite = None
 
@@ -72,6 +83,11 @@ class Miner(Zombie):
             obstacle = self.obstacle_ahead(level) if self.on_ground else 0
             if obstacle:
                 self.jump(obstacle + MINER_CLIMB_CLEARANCE)
+            elif self.on_ground and self.on_a_head(level):
+                self.jump(MINER_HEAD_HOP)  # else it would ride along on one that walks as fast
+            elif self.on_ground and self.leap_timer <= 0 and (height := self.enemy_ahead(level, player)):
+                self.leap_timer = MINER_LEAP_COOLDOWN
+                self.jump(height + MINER_CLIMB_CLEARANCE)
             elif self.on_ground and not below and self.ledge_ahead(level, self.facing):
                 self.jump(MINER_JUMP_HEIGHT)
             else:
@@ -94,6 +110,28 @@ class Miner(Zombie):
                     and not level.solid_rects(self.rect.move(0, -height * TILE))):
                 return height
         return 0
+
+    def enemy_ahead(self, level, player) -> float:
+        """Height in tiles of the enemy blocking its way to the player, if it can jump over that: the same
+        limits as in obstacle_ahead(). Otherwise 0. One that has already reached the player isn't in the way."""
+        others = [b for b in self.blockers if b is not self.rect and not b.colliderect(self.rect)]
+        reach = self.rect.move(self.facing * LEAP_LOOK, 0)
+        ahead = [b for b in others if reach.colliderect(b) and (player.rect.centerx - b.centerx) * self.facing > TILE / 2]
+        if not ahead:
+            return 0
+        rise = self.rect.bottom - min(b.top for b in ahead)
+        if rise > MINER_CLIMB_HEIGHT * TILE:
+            return 0
+        for room in (self.rect.move(0, -rise), self.rect.move(self.facing * TILE, -rise)):
+            if level.solid_rects(room) or room.collidelist(others) != -1:
+                return 0
+        return rise / TILE
+
+    def on_a_head(self, level) -> bool:
+        """Standing on another enemy, with no terrain underfoot."""
+        below = self.rect.move(0, 1)
+        return not level.solid_rects(below) and any(
+            b is not self.rect and below.colliderect(b) and not self.rect.colliderect(b) for b in self.blockers)
 
     def keep_clear(self) -> float:
         """Speed to move at while its own dynamite burns: stand and wait, or back away if it's too close."""
