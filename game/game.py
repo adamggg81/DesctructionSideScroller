@@ -5,7 +5,7 @@ import random
 
 import pygame
 
-from .boulder import Boulder
+from .boulder import ROCK, Boulder
 from .camera import Camera
 from .effects import Effects
 from .exit_door import ExitDoor
@@ -13,12 +13,14 @@ from .gamepad import Gamepad
 from .ladder import Ladder
 from .music import Music
 from .sfx import Sfx
-from .enemies import Arrow, Bat, Corpse, Enemy, Frog, Mole, Skeleton, Zombie
+from .enemies.cannon import MUZZLE
+from .enemies import Arrow, Bat, Cannon, Corpse, Enemy, Frog, Mole, Skeleton, Zombie
 from .level import DIRT, EMPTY, STONE, TILE_TYPES, TNT, Level
 from .player import DIRECTIONS, Player
 from .settings import (
     ARROW_DAMAGE, BAT_ROOM_CHANCE, BOULDER_DAMAGE, BOULDER_ENEMY_COOLDOWN, BOULDER_KNOCKBACK,
     BOULDER_SHOVE, BOULDER_SPEED_X, CORPSE_BLAST_DAMAGE, CORPSE_BLAST_KNOCKBACK, CORPSE_BLAST_RADIUS,
+    CANNON_HEADROOM, CANNON_MAX_BOULDERS, CANNON_PERCH_HEIGHT, CANNON_ROOM_CHANCE,
     CUT_METER_COLOR, CUT_METER_COST, CUT_METER_EMPTY_COLOR, CUT_METER_FLASH_TIME, CUT_METER_KILL_GAIN, CUT_METER_LOW,
     CUT_METER_LOW_COLOR, CUT_METER_MAX, DIFFICULTY,
     EXIT_COLOR, FPS, FROG_CROAK_GAP, FROG_ROOM_CHANCE, FROG_WATER_ROOM_CHANCE, FROG_WATER_ROOM_RANGE, LADDER_START_COUNT,
@@ -100,7 +102,7 @@ class Game:
 
     def spawn_enemies(self) -> list[Enemy]:
         """Put zombies, skeletons and frogs on the floors of cave rooms, bats on their ceilings,
-        and moles inside the rock, all away from the player's start.
+        cannons on perches, and moles inside the rock, all away from the player's start.
 
         Each is rolled separately, so a room can have any mix of them, or none, up to
         ROOM_MAX_ENEMIES. The chances and that limit depend on the difficulty.
@@ -124,7 +126,12 @@ class Game:
                     placed.append((room, kind(pygame.Vector2(col * TILE, (floor - 2) * TILE))))
         placed += self.spawn_frogs([enemy.rect for _, enemy in placed])
         placed += self.spawn_bats()
-        return self.limit_per_room(placed) + self.spawn_moles()
+        placed += self.spawn_cannons([enemy.rect for _, enemy in placed])
+        kept = self.limit_per_room(placed)
+        for enemy in kept:
+            if isinstance(enemy, Cannon):
+                self.build_perch(enemy)
+        return kept + self.spawn_moles()
 
     def limit_per_room(self, placed: list[tuple[tuple[int, int], Enemy]]) -> list[Enemy]:
         """The enemies from (room, enemy) pairs, minus a random pick from each room that has more
@@ -142,13 +149,13 @@ class Game:
     @staticmethod
     def make_enemy(letter: str, cell: tuple[int, int]) -> Enemy:
         """An enemy from a test level's map: its feet in `cell` (a bat hangs in it,
-        a mole is centered in it)."""
+        a mole is centered in it, and a cannon's bottom-left tile is in it)."""
         col, row = cell
         if letter == "B":
             return Bat(cell)
         if letter == "D":
             return Mole(cell)
-        kind = {"Z": Zombie, "K": Skeleton, "F": Frog}[letter]
+        kind = {"Z": Zombie, "K": Skeleton, "F": Frog, "C": Cannon}[letter]
         return kind(pygame.Vector2(col * TILE, (row + 1 - kind.HEIGHT_TILES) * TILE))
 
     def spawn_frogs(self, taken: list[pygame.Rect]) -> list[tuple[tuple[int, int], Frog]]:
@@ -190,6 +197,44 @@ class Game:
                 self.level.clear_flora(col, row - 1)  # no vine dangling through it
                 bats.append((room, Bat((col, row))))
         return bats
+
+    def spawn_cannons(self, taken: list[pygame.Rect]) -> list[tuple[tuple[int, int], Cannon]]:
+        """Put a cannon in some cave rooms, in the air above where build_perch() will put its perch.
+        Clear of the enemies already there (`taken`), the exit door and staircases. Returns (room, cannon) pairs."""
+        level = self.level
+        rng = random.Random(level.seed + 6)  # its own stream, so other enemies don't shift
+        taken = [*taken, self.exit_door.rect.inflate(TILE * 2, 0)]
+        wet = {*level.water_tiles, *level.lava_tiles}
+        lowest, highest = CANNON_PERCH_HEIGHT
+        cannons = []
+        for room in level.rooms[1:]:
+            x, floor = room
+            if rng.random() >= CANNON_ROOM_CHANCE.at(self.difficulty):
+                continue
+            height = rng.randint(lowest, highest)
+            cols = list(range(x - 4, x + 4))
+            rng.shuffle(cols)
+
+            def fits(col, perch):
+                rows = perch + Cannon.HEIGHT_TILES
+                area = pygame.Rect(col * TILE, (floor - rows) * TILE, 2 * TILE, rows * TILE)
+                return (all(level.can_stand(c, floor, rows + CANNON_HEADROOM) and (c, floor) not in level.stair_steps
+                            and not any((c, floor - k) in wet for k in range(1, rows + 1)) for c in (col, col + 1))
+                        and area.collidelist(taken) == -1)
+
+            spot = next(((col, perch) for perch in range(height, -1, -1) for col in cols if fits(col, perch)), None)
+            if spot:
+                col, perch = spot
+                cannons.append((room, Cannon(pygame.Vector2(col * TILE, (floor - perch - Cannon.HEIGHT_TILES) * TILE))))
+        return cannons
+
+    def build_perch(self, cannon: Cannon):
+        """Fill in stone from under a cannon down to the floor. It can be dug away like any other."""
+        for col in (cannon.rect.left // TILE, cannon.rect.right // TILE - 1):
+            row = cannon.rect.bottom // TILE
+            while not self.level.is_solid(col, row):
+                self.level.set(col, row, STONE)
+                row += 1
 
     def spawn_moles(self) -> list[Mole]:
         """Seal moles inside large blocks of dirt and stone, clearing just the cell each starts in.
@@ -361,6 +406,9 @@ class Game:
                 enemy.noise = None
             self.arrows += enemy.projectiles
             enemy.projectiles.clear()
+            for center, velocity in enemy.shots:
+                self.fire_boulder(enemy, center, velocity)
+            enemy.shots.clear()
             for cell in enemy.digs:
                 self.break_tile(*cell, debris=6, count=False)
             enemy.digs.clear()
@@ -543,14 +591,18 @@ class Game:
 
     def roll_boulders(self, dt: float):
         """Move the rolling boulders. Each breaks the terrain that turns it around, lights TNT, smashes
-        spikes, bounces off other boulders, and hurts anyone it touches, from any side, or just shoves them
+        spikes, bounces off other boulders and cannons, and hurts anyone it touches, from any side, or just shoves them
         if it's slow. Bodies don't slow it down."""
         player = self.player
-        for boulder in self.boulders:
+        cannons = [e.rect for e in self.enemies if e.alive and not e.HIT_BY_BOULDERS]
+        for boulder in self.boulders[:]:
             if not boulder.rolling:
                 continue
             heading = boulder.direction  # which way it knocks whoever it hits, even if it bounces now
-            boulder.roll(dt, self.level, self.boulders)
+            boulder.roll(dt, self.level, self.boulders, cannons)
+            if not boulder.rolling and boulder.rect.collidelist(cannons) != -1:
+                self.crumble(boulder)  # it ran into another right at the muzzle, and would be stuck in the cannon
+                continue
             if boulder.bumped:
                 self.play_sound("boulder", boulder.rect.center)
             if boulder.struck:
@@ -569,10 +621,27 @@ class Game:
                 if player.hurt(BOULDER_DAMAGE, player.rect.centerx - heading, (speed_x, -speed_up)):
                     self.camera.add_shake(6)
             for enemy in self.enemies:
-                if enemy.alive and enemy.boulder_cooldown <= 0 and boulder.rect.colliderect(enemy.rect):
+                if (enemy.alive and enemy.HIT_BY_BOULDERS and enemy.boulder_cooldown <= 0
+                        and boulder.rect.colliderect(enemy.rect)):
                     enemy.take_damage(BOULDER_DAMAGE)  # a killed enemy's body keeps the knockback
                     enemy.boulder_cooldown = BOULDER_ENEMY_COOLDOWN
                     enemy.vel.update(heading * speed_x, -speed_up)
+
+    def fire_boulder(self, cannon: Cannon, center: pygame.Vector2, velocity: pygame.Vector2):
+        """A cannon's shot. Its oldest boulder crumbles if it already has CANNON_MAX_BOULDERS."""
+        fired = [b for b in self.boulders if b.source is cannon]
+        for boulder in fired[:max(0, len(fired) + 1 - CANNON_MAX_BOULDERS)]:
+            self.crumble(boulder)
+        self.boulders.append(Boulder.fired(center, velocity, cannon))
+        out = velocity.normalize()
+        self.effects.muzzle_blast(cannon.center + out * MUZZLE, out)
+
+    def crumble(self, boulder: Boulder):
+        """Remove a boulder, rolling or at rest, in a burst of rubble."""
+        if boulder.in_grid:
+            self.level.set(*boulder.cell, EMPTY)
+        self.boulders.remove(boulder)
+        self.effects.debris(pygame.Vector2(boulder.rect.center), ROCK, 14)
 
     def shove_aside(self, boulder: Boulder, heading: int):
         """A boulder too slow to hurt still knocks whoever it touches clear, away from its center."""
@@ -585,7 +654,7 @@ class Game:
         if not self.player.dead and boulder.rect.colliderect(self.player.rect):
             self.player.shove(away(self.player.rect), speed_x, -speed_up)
         for enemy in self.enemies:
-            if enemy.alive and boulder.rect.colliderect(enemy.rect):
+            if enemy.alive and enemy.HIT_BY_BOULDERS and boulder.rect.colliderect(enemy.rect):
                 enemy.vel.update(away(enemy.rect) * speed_x, -speed_up)
 
     def boulder_hit(self, struck: pygame.Rect, heading: int):
@@ -660,13 +729,18 @@ class Game:
             if arrow.explosive:
                 if self.arrow_touches_something(arrow):
                     arrow.alive = False  # the blast does all the damage, including to what it hit
-                    self.explode(arrow.tip_cell, CORPSE_BLAST_RADIUS, CORPSE_BLAST_DAMAGE, CORPSE_BLAST_KNOCKBACK)
+                    self.explode(arrow.tip_cell, CORPSE_BLAST_RADIUS, CORPSE_BLAST_DAMAGE, CORPSE_BLAST_KNOCKBACK,
+                                 from_arrow=True)
                 continue
             hit = next((e for e in self.enemies
                         if e.alive and e.HIT_BY_ARROWS and arrow.rect.colliderect(e.rect)), None)
             if hit:
                 hit.take_damage(ARROW_DAMAGE)
                 hit.vel.x += arrow.dir * ARROW_KNOCKBACK
+                arrow.alive = False
+                continue
+            if any(e.alive and e.STOPS_ARROWS and arrow.rect.colliderect(e.rect) for e in self.enemies):
+                self.effects.sparks(pygame.Vector2(arrow.tip), pygame.Vector2(arrow.dir, 0))
                 arrow.alive = False
                 continue
             if not player.dead and arrow.rect.colliderect(player.rect):
@@ -696,7 +770,7 @@ class Game:
 
     def arrow_touches_something(self, arrow) -> bool:
         """True if the arrow is touching anything that stops arrows (see update_arrows)."""
-        return (any(e.alive and e.HIT_BY_ARROWS and arrow.rect.colliderect(e.rect) for e in self.enemies)
+        return (any(e.alive and (e.HIT_BY_ARROWS or e.STOPS_ARROWS) and arrow.rect.colliderect(e.rect) for e in self.enemies)
                 or (not self.player.dead and arrow.rect.colliderect(self.player.rect))
                 or self.loose_block_hit(arrow) is not None
                 or self.tile_hit(arrow) != EMPTY)
@@ -749,9 +823,10 @@ class Game:
             self.tiles_destroyed += 1
         return True
 
-    def explode(self, cell: tuple[int, int], r: int, damage: int, knockback: float):
+    def explode(self, cell: tuple[int, int], r: int, damage: int, knockback: float, from_arrow: bool = False):
         """Blast every cell within r tiles of `cell` (a square: 3x3 at radius 1, 5x5 at radius 2):
-        break destructible tiles, light any TNT, hurt the player and enemies."""
+        break destructible tiles, light any TNT, hurt the player and enemies.
+        One `from_arrow` spares the enemies that arrows glance off."""
         col, row = cell
         blast = pygame.Rect((col - r) * TILE, (row - r) * TILE, TILE * (2 * r + 1), TILE * (2 * r + 1))
         center = pygame.Vector2(blast.center)
@@ -765,7 +840,7 @@ class Game:
         if self.player.rect.colliderect(blast):
             self.player.hurt(damage, center.x)
         for enemy in self.enemies:
-            if enemy.alive and enemy.rect.colliderect(blast):
+            if enemy.alive and enemy.rect.colliderect(blast) and not (from_arrow and enemy.STOPS_ARROWS):
                 enemy.take_damage(damage)  # a killed enemy leaves its own body: chain reactions
                 enemy.vel.x += (1 if enemy.rect.centerx >= center.x else -1) * knockback
         for block in self.tnts:

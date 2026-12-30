@@ -83,6 +83,8 @@ class Enemy(PhysicsBody):
     CONTACT_DAMAGE = 1      # damage dealt to the player on touch
     STOMPABLE = True        # can be defeated by landing on its head
     HIT_BY_ARROWS = True    # skeleton arrows damage it (False: they fly straight through)
+    STOPS_ARROWS = False    # True: arrows glance off it, and explosive ones go off without hurting it
+    HIT_BY_BOULDERS = True  # False: boulders bounce off it like a wall, and don't hurt it
     FLIES = False           # True: no gravity, it moves itself in both directions
     COLOR = (200, 60, 60)   # used for the death burst
 
@@ -104,6 +106,7 @@ class Enemy(PhysicsBody):
         self.boulder_cooldown = 0.0  # > 0 while boulders can't hurt it again
         self.prev_rect = self.rect.copy()  # where it was last frame: which side it touched a spike from
         self.projectiles = []   # things it fired this frame; the game collects them after update()
+        self.shots = []         # (center, velocity) of boulders it fired this frame; the game makes them
         self.digs = []          # cells it dug out this frame; the game breaks them after update()
         self.wading = Wading()  # the water it's in; the game keeps this up to date
         self.noise = None       # name of a sound it made this frame; the game plays and clears it

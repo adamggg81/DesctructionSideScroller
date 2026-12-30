@@ -5,6 +5,7 @@ Rolling: it keeps its sideways speed while it falls, and any floor it lands on j
 Hitting terrain sideways turns it around, minus BOULDER_BOUNCE_LOSS of its speed, and BOULDER_FRICTION
 slows it along the floor. Boulders that meet swap speeds, like equally heavy balls: one at
 rest is set rolling again, and the one that hit it stops. One that lands on another rolls along on top of it. The game resolves what it hits (see Game.roll_boulders).
+It bounces off a cannon as it does off terrain.
 
 Stopping: a solid block has to line up with the grid. So once it's down to BOULDER_CREEP_SPEED it
 slows no further, but creeps on to the next column edge. There it becomes a
@@ -43,8 +44,20 @@ class Boulder(PhysicsBody, PushBlock):
         self.on_ground = False
         self.rolling = vel_x != 0
         self.in_grid = not self.rolling
-        self.bumped = False  # hit another moving boulder this frame, hard enough to hear
+        self.bumped = False  # hit another boulder or a cannon this frame, hard enough to hear
         self.struck = None  # rect of the terrain it hit this frame, if it hit hard enough to do damage
+        self.source = None  # the cannon that fired it, if one did
+
+    @classmethod
+    def fired(cls, center: pygame.Vector2, velocity: pygame.Vector2, source) -> "Boulder":
+        """One shot from a cannon (`source`): in the air, and not lined up with the grid."""
+        boulder = cls(0, 0, velocity.x)
+        boulder.rect.center = round(center.x), round(center.y)
+        boulder.pos.update(boulder.rect.topleft)
+        boulder.vel.update(velocity)
+        boulder.col = boulder.rect.centerx // TILE
+        boulder.source = source
+        return boulder
 
     @property
     def direction(self) -> int:
@@ -55,11 +68,12 @@ class Boulder(PhysicsBody, PushBlock):
         """Fast enough to hurt. A slower one only shoves (see Game.roll_boulders)."""
         return self.rolling and abs(self.vel.x) >= BOULDER_DAMAGE_SPEED
 
-    def roll(self, dt: float, level, others=()):
-        """Move for one frame. `others` are all the boulders, which it can run into.
+    def roll(self, dt: float, level, others=(), obstacles=()):
+        """Move for one frame. `others` are all the boulders, which it can run into, and `obstacles` the
+        rects of other things it bounces off (cannons). It passes out of one it starts inside.
         Sets `struck` and `bumped`, and turns into a resting block when it runs out of speed."""
         self.struck, self.bumped = None, False
-        blockers = [b.rect for b in others if b is not self and not b.in_grid]
+        blockers = [b.rect for b in others if b is not self and not b.in_grid] + list(obstacles)
         direction, speed = self.direction, abs(self.vel.x)
         if self.on_ground:
             speed -= BOULDER_FRICTION * dt
@@ -81,6 +95,11 @@ class Boulder(PhysicsBody, PushBlock):
                           and not self.rect.colliderect(b.rect)), None)
             if other:
                 self._bump(other, level)
+            elif any(ahead.colliderect(r) and not self.rect.colliderect(r) for r in obstacles):
+                if not creeping:
+                    speed = max(speed * (1 - BOULDER_BOUNCE_LOSS), BOULDER_CREEP_SPEED)
+                    self.bumped = True
+                self.vel.x = -direction * speed
         elif self.hit_wall:
             resting = None  # a boulder at rest, if that's what it hit
             if not creeping:

@@ -47,6 +47,17 @@ class Effects:
             gray = random.randint(60, 100)
             self.particles.append(Particle(center, vel, random.uniform(0.5, 0.9), (gray, gray, gray), random.randint(6, 10)))
 
+    def muzzle_blast(self, point, direction: pygame.Vector2):
+        """Fire and smoke blown out of a cannon's barrel."""
+        for _ in range(12):
+            vel = (direction * random.uniform(120, 420)).rotate(random.uniform(-25, 25))
+            color = random.choice(((255, 230, 120), (255, 170, 50), (255, 255, 220)))
+            self.particles.append(Particle(point, vel, random.uniform(0.1, 0.25), color, random.randint(3, 7)))
+        for _ in range(10):
+            vel = (direction * random.uniform(40, 200)).rotate(random.uniform(-35, 35)) + (0, -70)
+            gray = random.randint(110, 170)
+            self.particles.append(Particle(point, vel, random.uniform(0.3, 0.7), (gray, gray, gray), random.randint(5, 9)))
+
     def splash(self, point, colors):
         """A few droplets hopping up where falling water or lava lands."""
         for _ in range(2):

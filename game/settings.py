@@ -35,6 +35,7 @@ SKELETON_ROOM_CHANCE = Ramp(0.2, 0.4, since=2, until=5)    # each kind is rolled
 FROG_ROOM_CHANCE = Ramp(0.2, 0.4, until=5)
 FROG_WATER_ROOM_CHANCE = Ramp(0.45, 0.85, until=5)  # instead, if there's a pool nearby (FROG_WATER_ROOM_RANGE)
 BAT_ROOM_CHANCE = Ramp(0.25, 0.5, until=5)
+CANNON_ROOM_CHANCE = Ramp(0.15, 0.3, since=2, until=5)
 MOLES = Ramp(10, 30, until=5)                     # per level (rounded), each sealed in solid rock. Fewer if they don't fit
 LAVA_POOLS = Ramp(2, 6, since=3, until=5)         # pools dug into cave floors per level (rounded; fewer if they don't
                                                   # fit), more of them deeper down
@@ -180,6 +181,23 @@ MOLE_GIVE_UP_RANGE = 14      # ...and farther than this it stops, in a tunnel or
 MOLE_REST_TIME = 0.8         # s it stops still after touching you: your chance to hit back
 MOLE_EMERGE_TIME = 0.5       # s after it digs out the floor you're standing on that it can't be stomped,
                              # so dropping onto it hurts you instead
+
+# Cannon: never moves, fires boulders (see the boulders section for how those roll)
+CANNON_HEALTH = 2
+CANNON_RANGE = 15            # tiles, straight-line distance: it only fires while you're this close
+CANNON_FIRE_INTERVAL = 4.0   # s between shots
+CANNON_ANGLES = (0, 30, 60)  # degrees above horizontal, one picked at random for each shot. Keep them below 90
+CANNON_BOULDER_SPEED_X = 400.0  # px/s sideways, the same at every angle: a steeper shot only goes up faster, so it flies
+                             # higher and farther. At most 960 (TILE / MAX_DT), so it can't skip through a tile
+CANNON_BOULDER_MAX_SPEED_UP = 900.0  # px/s: the most a steep shot goes up at (75 degrees would need 1120). Same limit of 960
+CANNON_FUSE_TIME = 0.7       # s the fuse burns before each shot: the warning. Also the soonest it fires once you come in range
+CANNON_TURN_SPEED = 240.0    # degrees/s the barrel swings to the next shot's angle, or over to your side
+CANNON_RECOIL_TIME = 0.25    # s the barrel kicks back after a shot, before it swings
+CANNON_MAX_BOULDERS = 3      # per cannon: firing another crumbles its oldest, wherever that is. They roll for so long
+                             # that they'd pile up otherwise
+CANNON_PERCH_HEIGHT = (1, 2) # tiles, lowest and highest stone perch one starts on in random levels (lower if the ceiling
+                             # is). On the floor, flat shots stop at the first step; from 3 up, steep ones hit the ceiling
+CANNON_HEADROOM = 1          # open rows kept above it, over the perch
 
 # Bodies left behind by defeated enemies: crumple, flash, then explode
 CORPSE_CRUMPLE_TIME = 0.3    # seconds of the slump-to-the-floor animation

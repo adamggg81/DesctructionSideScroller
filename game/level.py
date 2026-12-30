@@ -281,7 +281,7 @@ class Level:
         self.exit_cell = self._place_exit(rng, nodes, nodes[(0, 0)])
         self.spike_pits = self._carve_pits(rng, (spawn_col, floor))
         self.tnt_cells = self._place_tnt(rng, (spawn_col, floor))
-        self.boulder_spawns = []  # (cell, direction): nothing launches boulders in random levels yet
+        self.boulder_spawns = []  # (cell, direction): test levels only: in random ones, cannons fire them
         # Each on its own stream, and last: pools never shift anything else in the layout
         start, pools = (spawn_col, floor), []
         self.water_tiles = self._carve_pools(random.Random(self.seed ^ 0xF100D), start, pools, WATER_POOLS,

@@ -173,6 +173,15 @@ def boulder(rng: random.Random) -> list[float]:
     return _crush([e * (1.5 * g + 1.0 * k) for e, g, k in zip(env, gravel, knock)], 2)
 
 
+def cannon(rng: random.Random) -> list[float]:
+    """A cannon firing: a hard crack over a short, punchy boom, tighter than an explosion."""
+    n = int(0.5 * RATE)
+    blast = _lowpass(_noise(n, rng), lambda i: 3800 * math.exp(-i / (0.05 * RATE)) + 180)
+    boom = _sweep(n, rng.uniform(150, 175), 38, lambda p: math.sin(2 * math.pi * p))
+    env = _env(n, 0.002, 3.0)
+    return _crush([e * (1.5 * b + 1.1 * t) for e, b, t in zip(env, blast, boom)], 2)
+
+
 def fuse(rng: random.Random) -> list[float]:
     """Striking a match: a gritty scratch, the flare catching with a soft whoosh, and a
     few crackles as it settles."""
@@ -244,6 +253,7 @@ EFFECTS = {
     "enemy_hurt": (enemy_hurt, 0.5),
     "fuse": (fuse, 0.4),
     "boulder": (boulder, 0.55),
+    "cannon": (cannon, 0.7),
     "bat": (bat, 0.3),
     "croak": (croak, 0.4),
 }

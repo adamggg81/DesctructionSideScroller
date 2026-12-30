@@ -14,6 +14,7 @@ around every map, so it doesn't need its own.
     Z  zombie, K  skeleton, F  frog: the cell the feet are in, like P
     B  bat: the cell it hangs in, right under a solid tile
     D  mole (digger): the cell it starts in, usually sealed inside rock
+    C  cannon: its bottom-left tile (it's 2 wide and 2 tall, all open)
     >  boulder rolling right, <  one rolling left, O  one at rest
     ~  water, L  lava: an open cell filled with it (it runs off if nothing holds it in)
 
@@ -27,7 +28,7 @@ from .settings import SCREEN_TILES_H, SCREEN_TILES_W
 from .tiles import BOULDER, DIRT, EMPTY, METAL, STONE, TNT
 
 TERRAIN = {".": EMPTY, "#": DIRT, "S": STONE, "M": METAL, "T": TNT, "O": BOULDER, "~": EMPTY, "L": EMPTY}
-MARKERS = "PEZKFBDv^<>"  # all sit in open cells
+MARKERS = "PEZKFBDCv^<>"  # all sit in open cells
 
 
 @dataclass
@@ -55,6 +56,23 @@ class Layout:
 
 
 LEVELS = [  # newest first, so the latest ones are on the number keys
+    TestLevel("cannon", "Cannons. One on a perch over open floor, one on the floor among steps with a zombie beside it, "
+                        "one with a skeleton shooting it in the back, and one under a low ceiling.", [
+        "........................................................................#############......",
+        "........................................................................#############......",
+        "........................................................................#############......",
+        "........................................................................#############......",
+        "........................................................................#############......",
+        "........................................................................#############......",
+        "........................................................................#############......",
+        "........................................................................#############......",
+        "...................C.......................................................................",
+        "...................SS.....................#................................................",
+        ".P.................SS.............#......###..C..Z...........C.......K.........C........E..",
+        "###########################################################################################",
+        "###########################################################################################",
+        "###########################################################################################",
+    ]),
     TestLevel("boulder", "Boulders. One at rest to push into a hole, and one rolling at you through two zombies and into a "
                          "1-wide hole. Then, for more of them (B drops one): steps, spikes, TNT, a pool, a metal hole.", [
         "....................................................................................",
