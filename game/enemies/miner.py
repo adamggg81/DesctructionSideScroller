@@ -10,8 +10,8 @@ import pygame
 
 from ..settings import (
     MINER_BELOW_MARGIN, MINER_CLIMB_CLEARANCE, MINER_CLIMB_HEIGHT, MINER_DYNAMITE_CHANCE, MINER_HEAD_HOP,
-    MINER_JUMP_HEIGHT, MINER_JUMP_SPEED_X, MINER_LEAP_COOLDOWN, MINER_RETREAT_SPEED, MINER_THROW_COOLDOWN,
-    MINER_THROW_HEADROOM, MINER_THROW_RANGE, MINER_WINDUP_TIME, TILE, ZOMBIE_SPEED, launch_speed,
+    MINER_JUMP_HEIGHT, MINER_JUMP_SPEED_X, MINER_LEAP_COOLDOWN, MINER_NOTICE_FLASH, MINER_RETREAT_SPEED,
+    MINER_THROW_COOLDOWN, MINER_THROW_HEADROOM, MINER_THROW_RANGE, MINER_WINDUP_TIME, TILE, launch_speed,
 )
 from ..tnt import draw_dynamite
 from .thrown import Pickaxe, ThrownDynamite, draw_pickaxe
@@ -28,7 +28,9 @@ HELMET_DARK = (160, 118, 30)
 LAMP = (255, 246, 190)
 WHITE = (255, 255, 255)
 
-LEAP_LOOK = 3  # px ahead that counts as running into an enemy: one walking away keeps a hair's breadth in front
+TOUCH_LOOK = 3  # px ahead that counts as running into an enemy: one walking away keeps a hair's breadth in front
+BLAST_LOOK = TILE // 2  # px it stays away from the edge of a blast while it waits
+JUMP_REACH = 4 * TILE   # px a jump can carry it
 
 
 class Miner(Zombie):
@@ -46,6 +48,9 @@ class Miner(Zombie):
         self.jump_dir = 0       # -1 or 1 during a jump off a ledge or over an obstacle
 
         self.blockers = ()      # the other enemies' rects, kept from update() for looking ahead
+        self.explosives = []    # everything about to explode, and
+        self.miners = []        # all the miners; the game keeps both up to date
+        self.fleeing = 0        # -1 or 1 while backing away from a blast
         self.leap_timer = 0.0   # jumps over other enemies wait for this to run out
 
     # --------------------------------------------------------------------- AI
@@ -66,43 +71,93 @@ class Miner(Zombie):
                 return
             self.jump_dir = 0
 
-        if self.windup > 0:
+        self.fleeing = self.flee_direction()
+        if self.fleeing:
+            self.flee(dt, level)
+        elif self.windup > 0:
             self.face(player)
             self.windup -= dt
             if self.windup <= 0:
                 self.throw(level)
             self.walk(0.0, dt)
         elif self.dynamite:
-            self.walk(self.keep_clear(), dt)
+            self.walk(0.0, dt)  # stands and waits for it to go off
         elif self.may_throw(player):
             self.wind_up(level)
             self.walk(0.0, dt)
         elif self.chasing:
             target = self.chase(player)
-            below = player.rect.bottom - self.rect.bottom >= MINER_BELOW_MARGIN * TILE
-            obstacle = self.obstacle_ahead(level) if self.on_ground else 0
-            if obstacle:
-                self.jump(obstacle + MINER_CLIMB_CLEARANCE)
-            elif self.on_ground and self.on_a_head(level):
-                self.jump(MINER_HEAD_HOP)  # else it would ride along on one that walks as fast
-            elif self.on_ground and self.leap_timer <= 0 and (height := self.enemy_ahead(level, player)):
-                self.leap_timer = MINER_LEAP_COOLDOWN
-                self.jump(height + MINER_CLIMB_CLEARANCE)
-            elif self.on_ground and not below and self.ledge_ahead(level, self.facing):
-                self.jump(MINER_JUMP_HEIGHT)
+            height = self.jump_height(level, player) if self.on_ground else 0
+            if self.blast_ahead(self.facing, JUMP_REACH if height else BLAST_LOOK):
+                self.walk(0.0, dt)  # waits at the edge until it's over
+            elif height:
+                self.jump(self.facing, height)
             else:
                 self.walk(target, dt)
         else:
-            self.walk(self.idle(dt, level), dt)
+            target = self.idle(dt, level)
+            self.walk(0.0 if self.blast_ahead(self.facing, BLAST_LOOK) else target, dt)
 
-    def jump(self, height: float):
-        self.jump_dir = self.facing
-        self.vel.update(self.facing * MINER_JUMP_SPEED_X, -launch_speed(height))
+    def jump_height(self, level, player) -> float:
+        """How high to jump, in tiles, if something ahead calls for it while it's chasing. 0 if not."""
+        obstacle = self.obstacle_ahead(level, self.facing)
+        if obstacle:
+            return obstacle + MINER_CLIMB_CLEARANCE
+        if self.on_a_head(level):
+            return MINER_HEAD_HOP  # else it would ride along on one that walks as fast
+        enemy = self.enemy_ahead(level, self.facing, player)
+        if enemy:
+            return enemy + MINER_CLIMB_CLEARANCE
+        below = player.rect.bottom - self.rect.bottom >= MINER_BELOW_MARGIN * TILE
+        return MINER_JUMP_HEIGHT if not below and self.ledge_ahead(level, self.facing) else 0
 
-    def obstacle_ahead(self, level) -> int:
+    # -------------------------------------------------------- keeping clear of blasts
+    def blasts(self) -> list[pygame.Rect]:
+        """Where the explosives it knows about will hit, plus half a tile to be safe. It knows about its own
+        dynamite once that has come down, and notices anything else at flash MINER_NOTICE_FLASH."""
+        mine = self.dynamite and (self.dynamite.block or self.dynamite)
+        return [e.blast.inflate(TILE, TILE) for e in self.explosives
+                if e.source is mine or e.flashes >= MINER_NOTICE_FLASH]
+
+    def flee_direction(self) -> int:
+        """-1 or 1 to back away from a blast, or to let another miner that's backing into it get away. Otherwise 0."""
+        zones = [zone for zone in self.blasts() if zone.colliderect(self.rect)]
+        if zones:
+            left = self.rect.right - min(zone.left for zone in zones)
+            right = max(zone.right for zone in zones) - self.rect.left
+            return -1 if left < right else 1
+        for other in self.miners:
+            if (other is not self and other.alive and other.fleeing
+                    and other.rect.move(other.fleeing * TOUCH_LOOK, 0).colliderect(self.rect)
+                    and not self.blast_ahead(other.fleeing, BLAST_LOOK)):
+                return other.fleeing
+        return 0
+
+    def flee(self, dt: float, level):
+        self.windup = 0.0  # drops what it was about to throw
+        self.facing = -self.fleeing  # keeps its eyes on it
+        height = 0
+        if self.on_ground:
+            height = self.obstacle_ahead(level, self.fleeing) or self.enemy_ahead(level, self.fleeing)
+        if height:
+            self.jump(self.fleeing, height + MINER_CLIMB_CLEARANCE)
+        else:
+            self.walk(self.fleeing * MINER_RETREAT_SPEED, dt)
+
+    def blast_ahead(self, direction: int, distance: float) -> bool:
+        """True if going that many px in `direction` would take it into a blast."""
+        path = self.rect.union(self.rect.move(direction * distance, 0))
+        return path.collidelist(self.blasts()) != -1
+
+    # ---------------------------------------------------------------- jumping
+    def jump(self, direction: int, height: float):
+        self.jump_dir = direction
+        self.vel.update(direction * MINER_JUMP_SPEED_X, -launch_speed(height))
+
+    def obstacle_ahead(self, level, direction: int) -> int:
         """Height in tiles of the terrain it's walking into, if it can jump onto that: at most
         MINER_CLIMB_HEIGHT, with room to rise and to stand on top. Otherwise 0."""
-        col = (self.rect.right if self.facing > 0 else self.rect.left - 1) // TILE
+        col = (self.rect.right if direction > 0 else self.rect.left - 1) // TILE
         feet = (self.rect.bottom - 1) // TILE
         for height in range(1, MINER_CLIMB_HEIGHT + 1):
             top = feet - height  # the lowest row its body would be in, up there
@@ -111,20 +166,25 @@ class Miner(Zombie):
                 return height
         return 0
 
-    def enemy_ahead(self, level, player) -> float:
-        """Height in tiles of the enemy blocking its way to the player, if it can jump over that: the same
-        limits as in obstacle_ahead(). Otherwise 0. One that has already reached the player isn't in the way."""
+    def enemy_ahead(self, level, direction: int, player=None) -> float:
+        """Height in tiles of the enemy blocking its way (to `player`, if given), if it can jump over that: the same
+        limits as in obstacle_ahead(). Otherwise 0, also for a while after the last time it wasn't. One that has
+        already reached the player isn't in the way."""
+        if self.leap_timer > 0:
+            return 0
         others = [b for b in self.blockers if b is not self.rect and not b.colliderect(self.rect)]
-        reach = self.rect.move(self.facing * LEAP_LOOK, 0)
-        ahead = [b for b in others if reach.colliderect(b) and (player.rect.centerx - b.centerx) * self.facing > TILE / 2]
+        reach = self.rect.move(direction * TOUCH_LOOK, 0)
+        ahead = [b for b in others if reach.colliderect(b)
+                 and (not player or (player.rect.centerx - b.centerx) * direction > TILE / 2)]
         if not ahead:
             return 0
         rise = self.rect.bottom - min(b.top for b in ahead)
         if rise > MINER_CLIMB_HEIGHT * TILE:
             return 0
-        for room in (self.rect.move(0, -rise), self.rect.move(self.facing * TILE, -rise)):
+        for room in (self.rect.move(0, -rise), self.rect.move(direction * TILE, -rise)):
             if level.solid_rects(room) or room.collidelist(others) != -1:
                 return 0
+        self.leap_timer = MINER_LEAP_COOLDOWN
         return rise / TILE
 
     def on_a_head(self, level) -> bool:
@@ -132,15 +192,6 @@ class Miner(Zombie):
         below = self.rect.move(0, 1)
         return not level.solid_rects(below) and any(
             b is not self.rect and below.colliderect(b) and not self.rect.colliderect(b) for b in self.blockers)
-
-    def keep_clear(self) -> float:
-        """Speed to move at while its own dynamite burns: stand and wait, or back away if it's too close."""
-        if not self.dynamite.threatens(self.rect):
-            return 0.0
-        dx = self.rect.centerx - (self.dynamite.block or self.dynamite).rect.centerx
-        if dx:
-            self.facing = -1 if dx > 0 else 1  # keeps its eyes on it
-        return -self.facing * MINER_RETREAT_SPEED
 
     # --------------------------------------------------------------- throwing
     def overhead(self, tiles: int = 1) -> pygame.Rect:

@@ -7,8 +7,8 @@ from .frog import Frog
 from .miner import Miner
 from .mole import Mole
 from .skeleton import Skeleton
-from .thrown import Pickaxe, ThrownDynamite
+from .thrown import Explosive, Pickaxe, ThrownDynamite
 from .zombie import Zombie
 
-__all__ = ["Arrow", "Bat", "Cannon", "Corpse", "Enemy", "Frog", "Miner", "Mole", "Pickaxe", "Skeleton",
+__all__ = ["Arrow", "Bat", "Cannon", "Corpse", "Enemy", "Explosive", "Frog", "Miner", "Mole", "Pickaxe", "Skeleton",
            "ThrownDynamite", "Zombie"]

@@ -14,12 +14,13 @@ from .ladder import Ladder
 from .music import Music
 from .sfx import Sfx
 from .enemies.cannon import MUZZLE
-from .enemies import Arrow, Bat, Cannon, Corpse, Enemy, Frog, Miner, Mole, Pickaxe, Skeleton, ThrownDynamite, Zombie
+from .enemies import Arrow, Bat, Cannon, Corpse, Enemy, Explosive, Frog, Miner, Mole, Pickaxe, Skeleton, ThrownDynamite, Zombie
 from .level import DIRT, EMPTY, STONE, TILE_TYPES, TNT, Level
 from .player import DIRECTIONS, Player
 from .settings import (
     BAT_ROOM_CHANCE, BOULDER_DAMAGE, BOULDER_DAMAGE_SPEED, BOULDER_ENEMY_COOLDOWN, BOULDER_KNOCKBACK,
     BOULDER_SHOVE, BOULDER_SPEED_X, CORPSE_BLAST_DAMAGE, CORPSE_BLAST_KNOCKBACK, CORPSE_BLAST_RADIUS,
+    CORPSE_FLASH_INTERVAL,
     CANNON_HEADROOM, CANNON_MAX_BOULDERS, CANNON_PERCH_HEIGHT, CANNON_ROOM_CHANCE,
     CUT_METER_COLOR, CUT_METER_COST, CUT_METER_EMPTY_COLOR, CUT_METER_FLASH_TIME, CUT_METER_KILL_GAIN, CUT_METER_LOW,
     CUT_METER_LOW_COLOR, CUT_METER_MAX, DIFFICULTY,
@@ -29,7 +30,7 @@ from .settings import (
     MOLE_LAVA_SPACING, MOLE_ROCK_RADIUS, MOLE_SAFE_RADIUS, MOLE_SPACING, MOLES, PLAYER_MAX_HEALTH,
     ROOM_MAX_ENEMIES, SCREEN_HEIGHT, SCREEN_WIDTH, SKELETON_ROOM_CHANCE, SPIKE_CEILING_RUNS, SPIKE_DAMAGE, SPIKE_ENEMY_COOLDOWN,
     SPIKE_SAFE_RADIUS, STOMP_TOLERANCE, STRIKE_COOLDOWN, STRIKE_KNOCKBACK, TEXT_COLOR, TILE, TITLE, ZOMBIE_ROOM_CHANCE,
-    TNT_BLAST_DAMAGE, TNT_BLAST_KNOCKBACK, TNT_BLAST_RADIUS, TNT_LAVA_DEPTH, TNT_LAVA_STAGGER,
+    TNT_BLAST_DAMAGE, TNT_BLAST_KNOCKBACK, TNT_BLAST_RADIUS, TNT_FLASH_INTERVAL, TNT_LAVA_DEPTH, TNT_LAVA_STAGGER,
     TNT_LAVA_STAGGER_FRAMES, TNT_PUSH_DELAY, TNT_PUSH_SPEED,
 )
 from .push_block import PushBlock
@@ -414,6 +415,9 @@ class Game:
         # before it have already moved this frame.
         blockers = [e.rect for e in self.enemies if e.alive]
         self.croak_cooldown = max(0.0, self.croak_cooldown - dt)
+        explosives, miners = self.explosives(), [e for e in self.enemies if isinstance(e, Miner)]
+        for miner in miners:
+            miner.explosives, miner.miners = explosives, miners
         for enemy in self.enemies:
             enemy.update(dt, self.level, self.player, blockers)
             if enemy.projectiles:
@@ -885,12 +889,25 @@ class Game:
             self.tiles_destroyed += 1
         return True
 
+    @staticmethod
+    def blast_area(cell: tuple[int, int], r: int) -> pygame.Rect:
+        col, row = cell
+        return pygame.Rect((col - r) * TILE, (row - r) * TILE, TILE * (2 * r + 1), TILE * (2 * r + 1))
+
+    def explosives(self) -> list[Explosive]:
+        """Everything with a burning fuse: TNT, bodies, and dynamite, except in mid-throw."""
+        lit = [(t, (t.rect.centerx // TILE, t.cell[1]), TNT_BLAST_RADIUS, TNT_FLASH_INTERVAL) for t in self.tnts if t.lit]
+        lit += [(d, d.cell, TNT_BLAST_RADIUS, TNT_FLASH_INTERVAL) for d in self.thrown
+                if isinstance(d, ThrownDynamite) and d.bumped]
+        lit += [(c, c.cell, CORPSE_BLAST_RADIUS, CORPSE_FLASH_INTERVAL) for c in self.corpses if c.fuse is not None]
+        return [Explosive(source, self.blast_area(cell, r), source.fuse / interval) for source, cell, r, interval in lit]
+
     def explode(self, cell: tuple[int, int], r: int, damage: int, knockback: float, from_arrow: bool = False):
         """Blast every cell within r tiles of `cell` (a square: 3x3 at radius 1, 5x5 at radius 2):
         break destructible tiles, light any TNT, hurt the player and enemies.
         One `from_arrow` spares the enemies that arrows glance off."""
         col, row = cell
-        blast = pygame.Rect((col - r) * TILE, (row - r) * TILE, TILE * (2 * r + 1), TILE * (2 * r + 1))
+        blast = self.blast_area(cell, r)
         center = pygame.Vector2(blast.center)
         for dr in range(-r, r + 1):
             for dc in range(-r, r + 1):

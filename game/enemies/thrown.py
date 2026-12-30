@@ -4,11 +4,13 @@ The game resolves what a pickaxe hits (see Game.update_thrown). Dynamite passes 
 turns into a lit TNT block where it lands (see tnt.Dynamite). These classes only move and draw them.
 """
 
+from typing import NamedTuple
+
 import pygame
 
 from ..settings import (
     GRAVITY, MAX_FALL_SPEED, MINER_FUSE_HEAD_START, MINER_THROW_HEIGHT, MINER_THROW_SPEED_X, PICKAXE_DAMAGE,
-    PICKAXE_KNOCKBACK, PICKAXE_SPINS, TILE, TNT_BLAST_RADIUS, launch_speed,
+    PICKAXE_KNOCKBACK, PICKAXE_SPINS, TILE, launch_speed,
 )
 from ..tnt import draw_dynamite, fuse_flashing, fuse_spent
 from .base import PhysicsBody
@@ -18,6 +20,13 @@ HANDLE_DARK = (98, 64, 36)
 IRON = (176, 184, 196)
 IRON_DARK = (112, 120, 134)
 SPIN_STEP = 15  # degrees between the pre-rendered angles
+
+
+class Explosive(NamedTuple):
+    """Something about to explode, as miners see it (see Game.explosives)."""
+    source: object      # the TNT, dynamite or body
+    blast: pygame.Rect  # what it will hit
+    flashes: float      # how far its fuse has burned, in flashes: 1 is when the first one starts
 
 
 def throw_velocity(direction: int) -> pygame.Vector2:
@@ -79,15 +88,6 @@ class ThrownDynamite(PhysicsBody):
     @property
     def cell(self) -> tuple[int, int]:
         return self.rect.centerx // TILE, self.rect.centery // TILE
-
-    def threatens(self, body: pygame.Rect) -> bool:
-        """True if it has come down, or is about to, with `body` in its blast, give or take half a tile."""
-        if not (self.block or self.bumped):
-            return False
-        x, y = (self.block or self).rect.center
-        reach = TNT_BLAST_RADIUS + 1
-        return (abs(body.centerx - x) < reach * TILE + body.width / 2
-                and abs(body.centery - y) < reach * TILE + body.height / 2)
 
     def update(self, dt: float, level, blockers=()):
         self.age += dt

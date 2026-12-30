@@ -144,7 +144,9 @@ MINER_THROW_HEADROOM = 2       # open tiles it needs above its head to throw a p
 MINER_DYNAMITE_CHANCE = 1 / 5  # chance each throw is dynamite (always, under a low ceiling): burns and explodes like TNT (TNT_FLASH*, TNT_BLAST_*)
 MINER_FUSE_HEAD_START = 0.0    # s the dynamite has already burned when it's thrown. It burns 1.65 s in all and lands after
                                # about 0.8, so raise this to leave less time to get away
-MINER_RETREAT_SPEED = 120.0    # px/s it backs away at if its own dynamite came down too close. Otherwise it waits for it
+MINER_RETREAT_SPEED = 120.0    # px/s it backs away at from a blast: any lit TNT or dynamite, and zombies' and miners' bodies
+MINER_NOTICE_FLASH = 1         # which flash makes it notice those: 1 is the first, 2 leaves it little time, 0 is as soon as it's
+                               # lit. It always knows about its own dynamite
 MINER_JUMP_HEIGHT = 2          # tiles: at a ledge with you level or above, it jumps blindly ahead
 MINER_JUMP_SPEED_X = 200.0     # px/s during that jump: clears a gap of about 3 tiles
 MINER_CLIMB_HEIGHT = 2         # tiles: chasing you into terrain up to this high, it jumps over it. Same for enemies in its way
