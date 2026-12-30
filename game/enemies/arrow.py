@@ -5,7 +5,7 @@ The game resolves what an arrow hits (see Game.update_arrows); this class only m
 
 import pygame
 
-from ..settings import ARROW_SPEED, EXPLOSIVE_ARROW_FLASH_INTERVAL, TILE
+from ..settings import ARROW_DAMAGE, ARROW_KNOCKBACK, ARROW_SPEED, EXPLOSIVE_ARROW_FLASH_INTERVAL, TILE
 
 SHAFT = (150, 105, 60)
 HEAD = (190, 195, 205)
@@ -22,6 +22,8 @@ def flash_color(age: float) -> tuple[int, int, int]:
 class Arrow:
     LENGTH = 22
     THICKNESS = 3
+    damage = ARROW_DAMAGE
+    knockback = ARROW_KNOCKBACK
 
     def __init__(self, nock_x: float, y: float, direction: int, explosive: bool = False):
         """`nock_x` is where the back of the arrow starts; it flies in `direction` (-1 or 1).
@@ -37,6 +39,10 @@ class Arrow:
             self.rect.right = round(nock_x)
         self.x = float(self.rect.x)
         self.alive = True
+
+    @staticmethod
+    def hurts(enemy) -> bool:
+        return enemy.HIT_BY_ARROWS
 
     @property
     def tip(self) -> tuple[int, int]:

@@ -36,38 +36,48 @@ class Zombie(Enemy):
         return self.memory > 0
 
     def think(self, dt, level, player):
-        # Notices the player within range; remembers briefly after.
+        self.track(dt, player)
+        self.walk(self.chase(player) if self.chasing else self.idle(dt, level), dt)
+
+    def track(self, dt: float, player):
+        """Notices the player within range; remembers briefly after."""
         if self.notices(player):
             self.memory = ZOMBIE_MEMORY
         else:
             self.memory = max(0.0, self.memory - dt)
 
-        if self.chasing:
-            dx = player.rect.centerx - self.rect.centerx
-            if abs(dx) > 4:
-                self.facing = 1 if dx > 0 else -1
-            target = self.facing * ZOMBIE_SPEED  # straight at the player, ledges or not
-        else:
-            # Idle: shuffle around a little, turning at walls and ledges
-            self.wander_timer -= dt
-            if self.wander_timer <= 0:
-                self.wandering = not self.wandering
-                self.wander_timer = random.uniform(1, 3)
-                if self.wandering and random.random() < 0.5:
-                    self.facing = -self.facing
-            if self.hit_wall:
-                self.facing = -self.facing
-            if self.wandering and self.ledge_ahead(level, self.facing):
-                if self.hit_wall or self.ledge_ahead(level, -self.facing):
-                    self.wandering = False  # no room to walk either way: stand still for now
-                else:
-                    self.facing = -self.facing
-            # Don't let leftover speed from a chase carry it over the edge. A hard knockback
-            # (faster than it can walk) still does.
-            if 0 < abs(self.vel.x) <= ZOMBIE_SPEED + 1 and self.ledge_ahead(level, 1 if self.vel.x > 0 else -1):
-                self.vel.x = 0.0
-            target = self.facing * ZOMBIE_WANDER_SPEED if self.wandering else 0.0
+    def face(self, player):
+        dx = player.rect.centerx - self.rect.centerx
+        if abs(dx) > 4:
+            self.facing = 1 if dx > 0 else -1
 
+    def chase(self, player) -> float:
+        """Speed to walk at: straight at the player, ledges or not."""
+        self.face(player)
+        return self.facing * ZOMBIE_SPEED
+
+    def idle(self, dt: float, level) -> float:
+        """Speed to walk at while shuffling around a little, turning at walls and ledges."""
+        self.wander_timer -= dt
+        if self.wander_timer <= 0:
+            self.wandering = not self.wandering
+            self.wander_timer = random.uniform(1, 3)
+            if self.wandering and random.random() < 0.5:
+                self.facing = -self.facing
+        if self.hit_wall:
+            self.facing = -self.facing
+        if self.wandering and self.ledge_ahead(level, self.facing):
+            if self.hit_wall or self.ledge_ahead(level, -self.facing):
+                self.wandering = False  # no room to walk either way: stand still for now
+            else:
+                self.facing = -self.facing
+        # Don't let leftover speed from a chase carry it over the edge. A hard knockback
+        # (faster than it can walk) still does.
+        if 0 < abs(self.vel.x) <= ZOMBIE_SPEED + 1 and self.ledge_ahead(level, 1 if self.vel.x > 0 else -1):
+            self.vel.x = 0.0
+        return self.facing * ZOMBIE_WANDER_SPEED if self.wandering else 0.0
+
+    def walk(self, target: float, dt: float):
         self.vel.x = approach(self.vel.x, target, ZOMBIE_ACCEL * dt)
         if abs(self.vel.x) > 1:
             self.anim += dt * abs(self.vel.x) / 12
@@ -115,12 +125,14 @@ class Zombie(Enemy):
 class ZombieCorpse(Corpse):
     """Slumps to its knees, then lies face down on the floor, facing the way it fell."""
 
+    SKIN, SHIRT, PANTS = SKIN, SHIRT, PANTS
+
     def draw(self, surface, offset):
         r = self.rect.move(-int(offset.x), -int(offset.y))
         flash = self.flashing
-        skin = WHITE if flash else SKIN
-        shirt = WHITE if flash else SHIRT
-        pants = WHITE if flash else PANTS
+        skin = WHITE if flash else self.SKIN
+        shirt = WHITE if flash else self.SHIRT
+        pants = WHITE if flash else self.PANTS
         f = self.facing
 
         if self.crumpling:

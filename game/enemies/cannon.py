@@ -37,6 +37,7 @@ class Cannon(Enemy):
     HEIGHT_TILES = 2
     MAX_HEALTH = CANNON_HEALTH
     HIT_BY_ARROWS = False
+    HIT_BY_PICKAXES = False
     STOPS_ARROWS = True
     HIT_BY_BOULDERS = False
     COLOR = IRON

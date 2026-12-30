@@ -243,6 +243,14 @@ def croak(rng: random.Random) -> list[float]:
     return _lowpass(out, lambda i: 3500)
 
 
+def throw(rng: random.Random) -> list[float]:
+    """A miner's throw: a soft, low whoosh that swells and dies away."""
+    n = int(0.2 * RATE)
+    peak = rng.uniform(900, 1100)
+    whoosh = _bandpass(_noise(n, rng), lambda i: 350 + peak * math.sin(math.pi * i / n), q=1.3)
+    return [s * math.sin(math.pi * i / n) ** 1.5 for i, s in enumerate(whoosh)]
+
+
 # (builder, loudness): loudness balances the effects against each other
 EFFECTS = {
     "strike": (strike, 0.45),
@@ -256,6 +264,7 @@ EFFECTS = {
     "cannon": (cannon, 0.7),
     "bat": (bat, 0.3),
     "croak": (croak, 0.4),
+    "throw": (throw, 0.35),
 }
 
 

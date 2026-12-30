@@ -36,6 +36,7 @@ FROG_ROOM_CHANCE = Ramp(0.2, 0.4, until=5)
 FROG_WATER_ROOM_CHANCE = Ramp(0.45, 0.85, until=5)  # instead, if there's a pool nearby (FROG_WATER_ROOM_RANGE)
 BAT_ROOM_CHANCE = Ramp(0.25, 0.5, until=5)
 CANNON_ROOM_CHANCE = Ramp(0.15, 0.3, since=2, until=5)
+MINER_ROOM_CHANCE = Ramp(0.15, 0.3, since=3, until=5)
 MOLES = Ramp(10, 30, until=5)                     # per level (rounded), each sealed in solid rock. Fewer if they don't fit
 LAVA_POOLS = Ramp(2, 6, since=3, until=5)         # pools dug into cave floors per level (rounded; fewer if they don't
                                                   # fit), more of them deeper down
@@ -130,6 +131,26 @@ ARROW_SPEED = 420.0            # px/s, level flight forever. Keep below TILE / M
 ARROW_DAMAGE = 1               # to the player or a zombie
 ARROW_HEIGHT = 56              # px above the skeleton's feet: hits a standing player, clears a crouching one
 ARROW_KNOCKBACK = 150.0  # sideways speed an arrow adds to the enemies it hits (up/down hits add none)
+
+# Miner: chases like a zombie (ZOMBIE_*), and throws pickaxes and dynamite in an arc over your head
+MINER_THROW_COOLDOWN = 2.0     # s after a throw before it winds up for the next
+MINER_WINDUP_TIME = 0.4        # s it stands holding the throw overhead first: the warning
+MINER_THROW_RANGE = 7          # tiles sideways: it only throws while you're this close
+MINER_THROW_HEIGHT = 2.5       # tiles a throw rises, starting from on top of its head. It has to come down past your head
+                               # again, so with more height it also goes farther
+MINER_THROW_SPEED_X = 167.0    # px/s sideways: lands about 4 tiles away on level ground, and hits you standing about
+                               # 2.5 to 5 tiles away. Closer in, it goes over you
+MINER_THROW_HEADROOM = 2       # open tiles it needs above its head to throw a pickaxe. With fewer, every throw is dynamite
+MINER_DYNAMITE_CHANCE = 1 / 5  # chance each throw is dynamite (always, under a low ceiling): burns and explodes like TNT (TNT_FLASH*, TNT_BLAST_*)
+MINER_FUSE_HEAD_START = 0.0    # s the dynamite has already burned when it's thrown. It burns 1.65 s in all and lands after
+                               # about 0.8, so raise this to leave less time to get away
+MINER_RETREAT_SPEED = 120.0    # px/s it backs away at if its own dynamite came down too close. Otherwise it waits for it
+MINER_JUMP_HEIGHT = 2          # tiles: at a ledge with you level or above, it jumps blindly ahead
+MINER_JUMP_SPEED_X = 200.0     # px/s during that jump: clears a gap of about 3 tiles
+MINER_BELOW_MARGIN = 0.5       # tiles your feet must be below its own for it to walk off the ledge instead
+PICKAXE_DAMAGE = 1             # to the player or an enemy (not miners)
+PICKAXE_KNOCKBACK = ARROW_KNOCKBACK  # sideways speed it adds to the enemies it hits
+PICKAXE_SPINS = 1.5            # turns per second in the air
 
 # Frog: chases like a zombie, but only moves by hopping
 FROG_HOP_HEIGHT = 3          # tiles: climbs ledges this high, one more than the player can jump

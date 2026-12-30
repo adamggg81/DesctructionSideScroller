@@ -21,6 +21,16 @@ SPARK = (255, 220, 90)
 COLOR = RED  # debris color when it blows up
 
 
+def fuse_flashing(fuse: float) -> bool:
+    """True during each of the flashes, which start one interval after it's lit."""
+    k, into = divmod(fuse, TNT_FLASH_INTERVAL)
+    return 1 <= k <= TNT_FLASHES and into < TNT_FLASH_TIME
+
+
+def fuse_spent(fuse: float) -> bool:
+    return fuse >= TNT_FLASHES * TNT_FLASH_INTERVAL + TNT_FLASH_TIME
+
+
 class Tnt(PushBlock):
     TILE_ID = TNT
 
@@ -35,11 +45,7 @@ class Tnt(PushBlock):
 
     @property
     def flashing(self) -> bool:
-        """True during each of the flashes, which start one interval after it's lit."""
-        if self.fuse is None:
-            return False
-        k, into = divmod(self.fuse, TNT_FLASH_INTERVAL)
-        return 1 <= k <= TNT_FLASHES and into < TNT_FLASH_TIME
+        return self.fuse is not None and fuse_flashing(self.fuse)
 
     def ignite(self) -> bool:
         """Light the fuse. Returns False if it was already burning."""
@@ -54,8 +60,7 @@ class Tnt(PushBlock):
         super().update(dt, level, floor_cells, bodies)
         if self.fuse is not None:
             self.fuse += dt
-            if self.fuse >= TNT_FLASHES * TNT_FLASH_INTERVAL + TNT_FLASH_TIME:
-                self.exploded = True
+            self.exploded = fuse_spent(self.fuse)
         return self.exploded
 
     def draw(self, surface: pygame.Surface, offset: pygame.Vector2):
@@ -66,6 +71,45 @@ class Tnt(PushBlock):
             x, y = pos[0] + TILE // 2 + 3, pos[1] + 3
             size = 2 + int(self.fuse * 20) % 2
             pygame.draw.circle(surface, SPARK, (x, y), size)
+
+
+class Dynamite(Tnt):
+    """A miner's dynamite once it has landed: TNT in every way but its looks, and already burning."""
+
+    def __init__(self, thrown):
+        """`thrown` is the ThrownDynamite that just landed. This lines up with the nearest column, still
+        loose: like any falling block it settles into the grid, or drops on if there's no floor there."""
+        super().__init__(round(thrown.rect.x / TILE), (thrown.rect.bottom - 1) // TILE)
+        self.in_grid = False
+        self.fuse = thrown.fuse
+
+    def draw(self, surface: pygame.Surface, offset: pygame.Vector2):
+        center = self.rect.centerx - int(offset.x), self.rect.centery - int(offset.y)
+        draw_dynamite(surface, center, self.fuse, self.flashing)
+
+
+_DYNAMITE: dict[tuple[int, bool], pygame.Surface] = {}
+
+
+def draw_dynamite(surface: pygame.Surface, center, fuse: float, flashing: bool, angle: float = 0.0):
+    """A one-tile bundle of dynamite with a sparking fuse, turned `angle` degrees counterclockwise."""
+    angle = round(angle / 15) * 15 % 360
+    if (angle, flashing) not in _DYNAMITE:
+        art = pygame.Surface((TILE, TILE), pygame.SRCALPHA)
+        white = (255, 255, 255)
+        for x in (3, 12, 21):
+            pygame.draw.rect(art, white if flashing else RED, (x, 7, 8, 25), border_radius=2)
+            if not flashing:
+                pygame.draw.line(art, RED_LIGHT, (x + 2, 9), (x + 2, 29), 2)
+                pygame.draw.line(art, RED_DARK, (x + 7, 9), (x + 7, 29), 1)
+        pygame.draw.rect(art, white if flashing else BAND, (2, 16, 28, 6))
+        pygame.draw.lines(art, white if flashing else FUSE, False, [(16, 7), (17, 4), (20, 2)], 2)
+        _DYNAMITE[angle, flashing] = pygame.transform.rotate(art, angle)
+    art = _DYNAMITE[angle, flashing]
+    surface.blit(art, art.get_rect(center=center))
+    if not flashing:
+        spark = pygame.Vector2(5, -14).rotate(-angle) + center
+        pygame.draw.circle(surface, SPARK, spark, 2 + int(fuse * 20) % 2)
 
 
 _ART: dict | None = None

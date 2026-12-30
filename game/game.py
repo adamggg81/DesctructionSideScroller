@@ -14,20 +14,21 @@ from .ladder import Ladder
 from .music import Music
 from .sfx import Sfx
 from .enemies.cannon import MUZZLE
-from .enemies import Arrow, Bat, Cannon, Corpse, Enemy, Frog, Mole, Skeleton, Zombie
+from .enemies import Arrow, Bat, Cannon, Corpse, Enemy, Frog, Miner, Mole, Pickaxe, Skeleton, ThrownDynamite, Zombie
 from .level import DIRT, EMPTY, STONE, TILE_TYPES, TNT, Level
 from .player import DIRECTIONS, Player
 from .settings import (
-    ARROW_DAMAGE, BAT_ROOM_CHANCE, BOULDER_DAMAGE, BOULDER_DAMAGE_SPEED, BOULDER_ENEMY_COOLDOWN, BOULDER_KNOCKBACK,
+    BAT_ROOM_CHANCE, BOULDER_DAMAGE, BOULDER_DAMAGE_SPEED, BOULDER_ENEMY_COOLDOWN, BOULDER_KNOCKBACK,
     BOULDER_SHOVE, BOULDER_SPEED_X, CORPSE_BLAST_DAMAGE, CORPSE_BLAST_KNOCKBACK, CORPSE_BLAST_RADIUS,
     CANNON_HEADROOM, CANNON_MAX_BOULDERS, CANNON_PERCH_HEIGHT, CANNON_ROOM_CHANCE,
     CUT_METER_COLOR, CUT_METER_COST, CUT_METER_EMPTY_COLOR, CUT_METER_FLASH_TIME, CUT_METER_KILL_GAIN, CUT_METER_LOW,
     CUT_METER_LOW_COLOR, CUT_METER_MAX, DIFFICULTY,
     EXIT_COLOR, FPS, FROG_CROAK_GAP, FROG_ROOM_CHANCE, FROG_WATER_ROOM_CHANCE, FROG_WATER_ROOM_RANGE, LADDER_START_COUNT,
     LAVA_DAMAGE, LAVA_ENEMY_COOLDOWN, LAVA_KNOCK_UP, LAVA_PLAYER_OPACITY, LAVA_PLAYER_OUTLINE, MAX_DIFFICULTY, MAX_DT,
+    MINER_ROOM_CHANCE,
     MOLE_LAVA_SPACING, MOLE_ROCK_RADIUS, MOLE_SAFE_RADIUS, MOLE_SPACING, MOLES, PLAYER_MAX_HEALTH,
     ROOM_MAX_ENEMIES, SCREEN_HEIGHT, SCREEN_WIDTH, SKELETON_ROOM_CHANCE, SPIKE_CEILING_RUNS, SPIKE_DAMAGE, SPIKE_ENEMY_COOLDOWN,
-    SPIKE_SAFE_RADIUS, STOMP_TOLERANCE, STRIKE_COOLDOWN, STRIKE_KNOCKBACK, ARROW_KNOCKBACK, TEXT_COLOR, TILE, TITLE, ZOMBIE_ROOM_CHANCE,
+    SPIKE_SAFE_RADIUS, STOMP_TOLERANCE, STRIKE_COOLDOWN, STRIKE_KNOCKBACK, TEXT_COLOR, TILE, TITLE, ZOMBIE_ROOM_CHANCE,
     TNT_BLAST_DAMAGE, TNT_BLAST_KNOCKBACK, TNT_BLAST_RADIUS, TNT_LAVA_DEPTH, TNT_LAVA_STAGGER,
     TNT_LAVA_STAGGER_FRAMES, TNT_PUSH_DELAY, TNT_PUSH_SPEED,
 )
@@ -35,7 +36,7 @@ from .push_block import PushBlock
 from .spikes import CEILING, STEEL, Spike, place_spikes
 from . import test_levels
 from . import tnt as tnt_art
-from .tnt import Tnt
+from .tnt import Dynamite, Tnt
 
 JUMP_KEYS = (pygame.K_SPACE,)
 EXIT_KEYS = (pygame.K_w, pygame.K_UP)
@@ -92,6 +93,7 @@ class Game:
         self.tnt_lava_turn = 0  # which share of the TNT is checked for lava next (TNT_LAVA_STAGGER)
         self.corpses: list[Corpse] = []
         self.arrows: list[Arrow] = []
+        self.thrown: list[Pickaxe | ThrownDynamite] = []
 
     @property
     def blocks(self) -> list[PushBlock]:
@@ -102,7 +104,7 @@ class Game:
         return [b.rect for b in self.boulders if b.rolling]
 
     def spawn_enemies(self) -> list[Enemy]:
-        """Put zombies, skeletons and frogs on the floors of cave rooms, bats on their ceilings,
+        """Put zombies, skeletons, frogs and miners on the floors of cave rooms, bats on their ceilings,
         cannons on perches, and moles inside the rock, all away from the player's start.
 
         Each is rolled separately, so a room can have any mix of them, or none, up to
@@ -128,6 +130,7 @@ class Game:
         placed += self.spawn_frogs([enemy.rect for _, enemy in placed])
         placed += self.spawn_bats()
         placed += self.spawn_cannons([enemy.rect for _, enemy in placed])
+        placed += self.spawn_miners([enemy.rect for _, enemy in placed])
         kept = self.limit_per_room(placed)
         for enemy in kept:
             if isinstance(enemy, Cannon):
@@ -156,7 +159,7 @@ class Game:
             return Bat(cell)
         if letter == "D":
             return Mole(cell)
-        kind = {"Z": Zombie, "K": Skeleton, "F": Frog, "C": Cannon}[letter]
+        kind = {"Z": Zombie, "K": Skeleton, "F": Frog, "C": Cannon, "N": Miner}[letter]
         return kind(pygame.Vector2(col * TILE, (row + 1 - kind.HEIGHT_TILES) * TILE))
 
     def spawn_frogs(self, taken: list[pygame.Rect]) -> list[tuple[tuple[int, int], Frog]]:
@@ -228,6 +231,23 @@ class Game:
                 col, perch = spot
                 cannons.append((room, Cannon(pygame.Vector2(col * TILE, (floor - perch - Cannon.HEIGHT_TILES) * TILE))))
         return cannons
+
+    def spawn_miners(self, taken: list[pygame.Rect]) -> list[tuple[tuple[int, int], Miner]]:
+        """Put a miner on the floor of some cave rooms, out of the columns of the enemies already near
+        that floor (`taken`), so none ends up in a cannon's perch. Returns (room, miner) pairs."""
+        rng = random.Random(self.level.seed + 7)  # its own stream, so other enemies don't shift
+        miners = []
+        for room in self.level.rooms[1:]:
+            x, floor = room
+            if rng.random() >= MINER_ROOM_CHANCE.at(self.difficulty):
+                continue
+            rows = Cannon.HEIGHT_TILES + CANNON_PERCH_HEIGHT[1]
+            spots = [c for c in range(x - 4, x + 5) if self.level.can_stand(c, floor)
+                     and pygame.Rect(c * TILE, (floor - rows) * TILE, TILE, rows * TILE).collidelist(taken) == -1]
+            if spots:
+                miners.append((room, Miner(pygame.Vector2(rng.choice(spots) * TILE,
+                                                          (floor - Miner.HEIGHT_TILES) * TILE))))
+        return miners
 
     def build_perch(self, cannon: Cannon):
         """Fill in stone from under a cannon down to the floor. It can be dug away like any other."""
@@ -407,6 +427,8 @@ class Game:
                 enemy.noise = None
             self.arrows += enemy.projectiles
             enemy.projectiles.clear()
+            self.thrown += enemy.thrown
+            enemy.thrown.clear()
             for center, velocity in enemy.shots:
                 self.fire_boulder(enemy, center, velocity)
             enemy.shots.clear()
@@ -419,6 +441,7 @@ class Game:
         self.roll_boulders(dt)
         self.update_blocks(dt)
         self.update_arrows(dt)
+        self.update_thrown(dt)
         for corpse in self.corpses:
             if corpse.update(dt, self.level):
                 self.explode(corpse.cell, CORPSE_BLAST_RADIUS, CORPSE_BLAST_DAMAGE, CORPSE_BLAST_KNOCKBACK)
@@ -729,7 +752,6 @@ class Game:
         """Arrows fly level until they hit an enemy, the player or a tile, and stop at the first.
         A destructible tile breaks; metal throws sparks. An explosive arrow blows up instead,
         with the same blast as a zombie's body."""
-        player = self.player
         for arrow in self.arrows:
             arrow.update(dt)
             if arrow.explosive:
@@ -738,29 +760,7 @@ class Game:
                     self.explode(arrow.tip_cell, CORPSE_BLAST_RADIUS, CORPSE_BLAST_DAMAGE, CORPSE_BLAST_KNOCKBACK,
                                  from_arrow=True)
                 continue
-            hit = next((e for e in self.enemies
-                        if e.alive and e.HIT_BY_ARROWS and arrow.rect.colliderect(e.rect)), None)
-            if hit:
-                hit.take_damage(ARROW_DAMAGE)
-                hit.vel.x += arrow.dir * ARROW_KNOCKBACK
-                arrow.alive = False
-                continue
-            if any(e.alive and e.STOPS_ARROWS and arrow.rect.colliderect(e.rect) for e in self.enemies):
-                self.effects.sparks(pygame.Vector2(arrow.tip), pygame.Vector2(arrow.dir, 0))
-                arrow.alive = False
-                continue
-            if not player.dead and arrow.rect.colliderect(player.rect):
-                # Knocked back the way the arrow was flying. Absorbed even while invulnerable.
-                if player.hurt(ARROW_DAMAGE, player.rect.centerx - arrow.dir):
-                    self.camera.add_shake(5)
-                arrow.alive = False
-                continue
-            loose = self.loose_block_hit(arrow)
-            if loose:
-                if isinstance(loose, Tnt):
-                    self.ignite(loose)
-                else:
-                    self.effects.sparks(pygame.Vector2(arrow.tip), pygame.Vector2(arrow.dir, 0))
+            if self.hits_something_loose(arrow):
                 arrow.alive = False
                 continue
             col, row = arrow.tip_cell
@@ -773,6 +773,61 @@ class Game:
                     self.effects.sparks(pygame.Vector2(arrow.tip), pygame.Vector2(arrow.dir, 0))
                 arrow.alive = False
         self.arrows = [a for a in self.arrows if a.alive]
+
+    def hits_something_loose(self, missile) -> bool:
+        """Resolve an arrow or pickaxe hitting an enemy, the player, or a moving block or boulder.
+        Returns True if one stopped it. Tiles are up to the caller."""
+        player = self.player
+        heading = pygame.Vector2(missile.dir, 0)
+        hit = next((e for e in self.enemies
+                    if e.alive and missile.hurts(e) and missile.rect.colliderect(e.rect)), None)
+        if hit:
+            hit.take_damage(missile.damage)
+            hit.vel.x += missile.dir * missile.knockback
+            return True
+        if any(e.alive and e.STOPS_ARROWS and missile.rect.colliderect(e.rect) for e in self.enemies):
+            self.effects.sparks(pygame.Vector2(missile.tip), heading)
+            return True
+        if not player.dead and missile.rect.colliderect(player.rect):
+            # Knocked back the way it was flying. Absorbed even while invulnerable.
+            if player.hurt(missile.damage, player.rect.centerx - missile.dir):
+                self.camera.add_shake(5)
+            return True
+        loose = self.loose_block_hit(missile)
+        if isinstance(loose, Tnt):
+            self.ignite(loose)
+        elif loose:
+            self.effects.sparks(pygame.Vector2(missile.tip), heading)
+        return loose is not None
+
+    def update_thrown(self, dt: float):
+        """Miners' throws. A pickaxe stops at the first thing it hits, like an arrow, and lights TNT, but
+        doesn't break tiles. Dynamite flies through bodies and becomes a lit TNT block where it lands."""
+        spikes = [self.level.cell_rect(*s.cell) for s in self.spikes if not s.falling]  # it lands on top, as TNT does
+        flying = []
+        for missile in self.thrown:
+            if isinstance(missile, ThrownDynamite):
+                missile.update(dt, self.level, spikes)
+                if missile.burst:
+                    self.explode(missile.cell, TNT_BLAST_RADIUS, TNT_BLAST_DAMAGE, TNT_BLAST_KNOCKBACK)
+                elif missile.on_ground:
+                    missile.block = Dynamite(missile)
+                    self.tnts.append(missile.block)
+                else:
+                    flying.append(missile)
+                continue
+            missile.update(dt)
+            if self.hits_something_loose(missile):
+                continue
+            solid = self.level.solid_rects(missile.rect)
+            if not solid:
+                flying.append(missile)
+                continue
+            for block in self.tnts:
+                if block.in_grid and block.rect.colliderect(missile.rect):
+                    self.ignite(block)
+            self.effects.sparks(pygame.Vector2(missile.tip), missile.vel.normalize())
+        self.thrown = flying
 
     def arrow_touches_something(self, arrow) -> bool:
         """True if the arrow is touching anything that stops arrows (see update_arrows)."""
@@ -918,9 +973,9 @@ class Game:
         for body in [*self.corpses, *self.enemies]:
             if body.rect.colliderect(view):
                 body.draw(self.screen, offset)
-        for arrow in self.arrows:
-            if arrow.rect.colliderect(view):
-                arrow.draw(self.screen, offset)
+        for missile in [*self.arrows, *self.thrown]:
+            if missile.rect.colliderect(view):
+                missile.draw(self.screen, offset)
         self.player.draw(self.screen, offset)
         for liquid in self.level.liquids:
             liquid.draw(self.screen, offset)  # over the bodies, so they look submerged
