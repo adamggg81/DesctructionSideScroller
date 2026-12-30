@@ -13,7 +13,7 @@ import pygame
 
 from ..settings import (
     CANNON_ANGLES, CANNON_BOULDER_MAX_SPEED_UP, CANNON_BOULDER_SPEED_X, CANNON_FIRE_INTERVAL, CANNON_FUSE_TIME,
-    CANNON_HEALTH, CANNON_RANGE, CANNON_RECOIL_TIME, CANNON_TURN_SPEED, TILE,
+    CANNON_HEALTH, CANNON_RANGE, CANNON_RECOIL_TIME, CANNON_TURN_SPEED, CANNON_VARIED_SHOTS, TILE,
 )
 from .base import Enemy, approach
 
@@ -43,7 +43,8 @@ class Cannon(Enemy):
 
     def __init__(self, pos: pygame.Vector2):
         super().__init__(pos)
-        self.angle = random.choice(CANNON_ANGLES)  # the next shot's, in degrees above horizontal
+        self.shots_fired = 0
+        self.angle = self.pick_angle()  # the next shot's, in degrees above horizontal
         self.barrel = float(self.aim)  # where the barrel points: 0 is right, 90 up, 180 left
         # s until the next shot. Random at first, so several cannons don't fire in step
         self.timer = CANNON_FUSE_TIME + random.uniform(0.2, 0.6) * CANNON_FIRE_INTERVAL
@@ -79,7 +80,13 @@ class Cannon(Enemy):
         self.noise = "cannon"
         self.recoil = CANNON_RECOIL_TIME
         self.timer = CANNON_FIRE_INTERVAL
-        self.angle = random.choice(CANNON_ANGLES)
+        self.shots_fired += 1
+        self.angle = self.pick_angle()
+
+    def pick_angle(self) -> float:
+        if self.shots_fired < CANNON_VARIED_SHOTS:
+            return random.choice(CANNON_ANGLES)
+        return random.choice((min(CANNON_ANGLES), max(CANNON_ANGLES)))
 
     def move(self, dt, level, blockers):
         """Nothing shifts it: no knockback, no current. It only drops if the floor under it goes."""

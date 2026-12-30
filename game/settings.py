@@ -187,6 +187,8 @@ CANNON_HEALTH = 2
 CANNON_RANGE = 15            # tiles, straight-line distance: it only fires while you're this close
 CANNON_FIRE_INTERVAL = 4.0   # s between shots
 CANNON_ANGLES = (0, 30, 60)  # degrees above horizontal, one picked at random for each shot. Keep them below 90
+CANNON_VARIED_SHOTS = 10     # after this many shots, a cannon only uses the lowest and highest of those angles: by then it
+                             # has broken up the terrain around it, and the ones between don't do much
 CANNON_BOULDER_SPEED_X = 400.0  # px/s sideways, the same at every angle: a steeper shot only goes up faster, so it flies
                              # higher and farther. At most 960 (TILE / MAX_DT), so it can't skip through a tile
 CANNON_BOULDER_MAX_SPEED_UP = 900.0  # px/s: the most a steep shot goes up at (75 degrees would need 1120). Same limit of 960
