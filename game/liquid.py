@@ -29,11 +29,12 @@ from .settings import (
     WATER_CELLS_PER_TILE, WATER_COLOR_DEEP, WATER_COLOR_SHALLOW, WATER_EVAPORATE, WATER_FLOW_REACH,
     WATER_FLOW_SMOOTHING, WATER_STEPS_PER_SECOND, WATER_SURFACE_COLOR, WATER_THIN,
 )
-from .tiles import BOULDER, EMPTY, FLORA_TOP_MASK, GRASS, METAL, TILE_TYPES, TNT
+from .tiles import BOULDER, DYNAMITE, EMPTY, FLORA_TOP_MASK, GRASS, METAL, TILE_TYPES, TNT
 
 N = WATER_CELLS_PER_TILE
 CELL = TILE // N        # px
-OPEN_TILES = (EMPTY, BOULDER)  # liquid flows freely past a boulder, which is round and fills no cell completely
+# Liquid flows freely past boulders and dynamite: neither fills its cell, so keeping it out would leave dark gaps around them
+OPEN_TILES = (EMPTY, BOULDER, DYNAMITE)
 FULL = 0.9              # a cell this full holds up the liquid above it
 LEVEL_EPS = 0.005       # neighbours closer than this count as level, so liquid comes to rest
 TRACE = 0.003           # less than this is dropped

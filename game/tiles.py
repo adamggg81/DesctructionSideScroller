@@ -12,6 +12,9 @@ TNT = 4
 # also means nothing can break it (see boulder.py)
 BOULDER = 5
 
+# A miner's dynamite once it has landed: TNT, except that liquid flows through its cell.
+DYNAMITE = 6
+
 # Ore deposits embedded in a destructible tile (Level.ore)
 NO_ORE, COPPER, GOLD, CRYSTAL = 0, 1, 2, 3
 

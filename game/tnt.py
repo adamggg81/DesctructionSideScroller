@@ -9,7 +9,7 @@ import pygame
 
 from .push_block import PushBlock
 from .settings import TILE, TNT_FLASH_INTERVAL, TNT_FLASH_TIME, TNT_FLASHES
-from .tiles import TNT
+from .tiles import DYNAMITE, TNT
 
 RED = (196, 44, 36)
 RED_DARK = (130, 26, 24)
@@ -74,7 +74,11 @@ class Tnt(PushBlock):
 
 
 class Dynamite(Tnt):
-    """A miner's dynamite once it has landed: TNT in every way but its looks, and already burning."""
+    """A miner's dynamite once it has landed: TNT in every way but its looks, and already burning.
+    Liquid flows through its cell, since the bundle doesn't fill it."""
+
+    TILE_ID = DYNAMITE
+    HOLDS_LIQUID = False  # see OPEN_TILES in liquid.py
 
     def __init__(self, thrown):
         """`thrown` is the ThrownDynamite that just landed. This lines up with the nearest column, still

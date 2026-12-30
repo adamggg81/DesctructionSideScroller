@@ -33,6 +33,7 @@ from .settings import (
     TNT_LAVA_STAGGER_FRAMES, TNT_PUSH_DELAY, TNT_PUSH_SPEED,
 )
 from .push_block import PushBlock
+from .tiles import DYNAMITE
 from .spikes import CEILING, STEEL, Spike, place_spikes
 from . import test_levels
 from . import tnt as tnt_art
@@ -562,10 +563,10 @@ class Game:
 
     def lava_blockers(self) -> list[pygame.Rect]:
         """Everything that lava can't turn to stone around (see Level.cool_lava). TNT at rest
-        isn't here: no lava gets into its cell. A boulder's can fill up, so they all are."""
+        isn't here: no lava gets into its cell. Those of boulders and dynamite can fill up, so they all are."""
         return [self.player.rect, self.exit_door.rect, *(e.rect for e in self.enemies if e.alive),
                 *(c.rect for c in self.corpses), *(s.rect for s in self.spikes),
-                *(ladder.rect for ladder in self.ladders), *(t.rect for t in self.tnts if t.loose),
+                *(ladder.rect for ladder in self.ladders), *(t.rect for t in self.tnts if t.loose or not t.HOLDS_LIQUID),
                 *(b.rect for b in self.boulders)]
 
     def push_blocks(self, dt: float, move: int):
@@ -765,7 +766,7 @@ class Game:
                 continue
             col, row = arrow.tip_cell
             tile = self.tile_hit(arrow)
-            if tile == TNT:
+            if tile in (TNT, DYNAMITE):
                 self.ignite(self.tnt_at(col, row))
                 arrow.alive = False
             elif tile != EMPTY:
@@ -981,8 +982,10 @@ class Game:
             liquid.draw(self.screen, offset)  # over the bodies, so they look submerged
         self._draw_player_in_lava(offset)
         for block in self.tnts:
-            if block.slide_dir and block.rect.colliderect(view):
-                block.draw(self.screen, offset)  # again, over the liquid cells it only partly covers
+            # Again, over the liquid cells it only partly covers. Dynamite is under liquid instead, but its
+            # flashes are drawn over it: lava would hide the warning
+            if (block.slide_dir if block.HOLDS_LIQUID else block.flashing) and block.rect.colliderect(view):
+                block.draw(self.screen, offset)
         self.effects.draw(self.screen, offset)
         if self.show_grid:
             self._draw_currents(offset)
