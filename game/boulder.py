@@ -5,7 +5,8 @@ Rolling: it keeps its sideways speed while it falls, and any floor it lands on j
 Hitting terrain sideways turns it around, minus BOULDER_BOUNCE_LOSS of its speed, and BOULDER_FRICTION
 slows it along the floor. Boulders that meet swap speeds, like equally heavy balls: one at
 rest is set rolling again, and the one that hit it stops. One that lands on another rolls along on top of it. The game resolves what it hits (see Game.roll_boulders).
-It bounces off a cannon as it does off terrain.
+It bounces off a cannon as it does off terrain. One fired from a cannon also breaks a ceiling tile, if
+that's the first tile it touches.
 
 Stopping: a solid block has to line up with the grid. So once it's down to BOULDER_CREEP_SPEED it
 slows no further, but creeps on to the next column edge. There it becomes a
@@ -47,6 +48,7 @@ class Boulder(PhysicsBody, PushBlock):
         self.bumped = False  # hit another boulder or a cannon this frame, hard enough to hear
         self.struck = None  # rect of the terrain it hit this frame, if it hit hard enough to do damage
         self.source = None  # the cannon that fired it, if one did
+        self.fresh = False  # fired from a cannon, and hasn't touched a tile yet
 
     @classmethod
     def fired(cls, center: pygame.Vector2, velocity: pygame.Vector2, source) -> "Boulder":
@@ -57,6 +59,7 @@ class Boulder(PhysicsBody, PushBlock):
         boulder.vel.update(velocity)
         boulder.col = boulder.rect.centerx // TILE
         boulder.source = source
+        boulder.fresh = True
         return boulder
 
     @property
@@ -116,6 +119,11 @@ class Boulder(PhysicsBody, PushBlock):
                 if not creeping:
                     speed = max(speed * (1 - BOULDER_BOUNCE_LOSS), BOULDER_CREEP_SPEED)
                 self.vel.x = -direction * speed
+        if self.fresh:
+            if not self.hit_wall:  # then the only terrain it can have bumped is overhead
+                above = self.rect.move(0, -1)
+                self.struck = max(self.terrain_hits, key=lambda r: r.clip(above).width, default=None)
+            self.fresh = not (self.terrain_hits or level.solid_rects(self.rect.move(0, 1)))
         if abs(self.vel.x) <= BOULDER_CREEP_SPEED:
             if self.rect.x % TILE == 0:
                 self._stop(self.rect.x)

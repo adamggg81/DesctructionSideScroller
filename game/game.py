@@ -606,7 +606,7 @@ class Game:
             if boulder.bumped:
                 self.play_sound("boulder", boulder.rect.center)
             if boulder.struck:
-                self.boulder_hit(boulder.struck, heading)
+                self.boulder_hit(boulder, heading)
             smashed = [s for s in self.spikes if s.rect.colliderect(boulder.rect)]
             for spike in smashed:
                 self.effects.debris(pygame.Vector2(spike.rect.center), STEEL, 8)
@@ -657,14 +657,18 @@ class Game:
             if enemy.alive and enemy.HIT_BY_BOULDERS and boulder.rect.colliderect(enemy.rect):
                 enemy.vel.update(away(enemy.rect) * speed_x, -speed_up)
 
-    def boulder_hit(self, struck: pygame.Rect, heading: int):
-        """A boulder slammed into terrain or TNT."""
+    def boulder_hit(self, boulder: Boulder, heading: int):
+        """A boulder slammed into terrain or TNT, sideways or overhead."""
+        struck = boulder.struck
         tnt = next((t for t in self.tnts if t.in_grid and t.rect.colliderect(struck)), None)
         if tnt:
             self.ignite(tnt)
         elif not self.break_tile(struck.centerx // TILE, struck.centery // TILE):
-            face = struck.midleft if heading > 0 else struck.midright
-            self.effects.sparks(pygame.Vector2(face), pygame.Vector2(heading, 0))
+            if struck.bottom <= boulder.rect.top:
+                face, into = struck.midbottom, pygame.Vector2(0, -1)
+            else:
+                face, into = struck.midleft if heading > 0 else struck.midright, pygame.Vector2(heading, 0)
+            self.effects.sparks(pygame.Vector2(face), into)
         self.play_sound("boulder", struck.center)
 
     def update_blocks(self, dt: float):
