@@ -42,8 +42,9 @@ EXIT_KEYS = (pygame.K_w, pygame.K_UP)
 
 
 class Game:
-    def __init__(self, test: int | None = None):
-        """`test`: index of a test level (see test_levels.py) to start in, instead of a random level."""
+    def __init__(self, test: int | None = None, seed: int | None = None):
+        """`test`: index of a test level (see test_levels.py) to start in, instead of a random level.
+        `seed`: seed of the random level to start in. Later levels are random again."""
         pygame.mixer.pre_init(44100, -16, 2, 1024)
         pygame.init()
         pygame.display.set_caption(TITLE)
@@ -58,7 +59,7 @@ class Game:
         self.gamepad = Gamepad()
         self.test = test
         self.difficulty = DIFFICULTY  # used by the next new_level(); raise it there to make levels progress
-        self.new_level()
+        self.new_level(seed)
 
     def new_level(self, seed: int | None = None):
         """A fresh random level, or a restart of the current test level if one is loaded."""

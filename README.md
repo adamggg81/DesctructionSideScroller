@@ -17,6 +17,8 @@ pygame-ce is used because the original `pygame` package has no build for Python 
 .venv\Scripts\python main.py
 ```
 
+To start in a particular random level, pass the seed shown on the HUD: `.venv\Scripts\python main.py --seed 508171`. The enemies and lava only match at the same difficulty (see Difficulty below). **R** still generates a new random level.
+
 ## Controls
 
 - **A / D** or arrow keys: move
