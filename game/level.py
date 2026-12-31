@@ -647,6 +647,13 @@ class Level:
         vine = n and row > 0 and bool(self.flora[row - 1][col] & FLORA_VINE)
         return EMPTY, self._variant(col, row) % EMPTY_VARIANTS, fillets, grass, trim, vine
 
+    def picture(self, col: int, row: int) -> tuple[tuple, pygame.Surface]:
+        """A cell's cached picture, and the key it's cached by."""
+        key = self._keys[row][col]
+        if key is None:
+            key = self._keys[row][col] = self._cell_key(col, row)
+        return key, self._art.get(key)
+
     def draw(self, surface: pygame.Surface, offset: pygame.Vector2, show_grid=False):
         ox, oy = int(offset.x), int(offset.y)
         c0 = max(0, ox // TILE)

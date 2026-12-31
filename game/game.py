@@ -377,8 +377,10 @@ class Game:
         down with W or S held. Of the two tiles ahead, the first that can catch."""
         if self.player.dead:
             return
-        for cell in self.player.strike_targets(self.aim(*self.held_up_down())):
-            if self.fire.ignite(*cell):
+        direction = self.aim(*self.held_up_down())
+        d = DIRECTIONS[direction]
+        for cell in self.player.strike_targets(direction):
+            if self.fire.ignite(*cell, side=(-int(d.x), -int(d.y))):
                 break
 
     def held_up_down(self) -> tuple[bool, bool]:
@@ -920,13 +922,15 @@ class Game:
             self.sfx.play(name, pygame.Vector2(where), pygame.Vector2(self.player.rect.center), self.camera.pos.x)
 
     def update_fire(self, dt: float):
-        """Light what lava touches, and break the tiles that burn out."""
+        """Light what lava touches, break the tiles that burn out, and steam where water puts one out."""
         lava = self.level.lava
         if lava in self.level.liquids:
             for cell in lava.touching_tiles(FIRE_LAVA_MIN):
                 self.fire.ignite(*cell)
         for cell in self.fire.update(dt):
             self.break_tile(*cell, debris=8, count=False, color=ASH_COLOR)
+        for cell in self.fire.put_out:
+            self.effects.steam(pygame.Vector2(self.level.cell_rect(*cell).center))
 
     def break_tile(self, col: int, row: int, debris: int = 12, count: bool = True, color: tuple | None = None) -> bool:
         """Destroy a tile, throwing `debris` bits. Returns False, changing nothing, if there's no

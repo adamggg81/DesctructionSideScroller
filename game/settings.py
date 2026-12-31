@@ -357,6 +357,10 @@ FIRE_SPREAD_CHANCE_SIDE = 0.18  # same for the tile on each side
 FIRE_SPREAD_CHANCE_DOWN = 0.1   # same for the tile below
 FIRE_LAVA_MIN = 0.25            # how full (0-1) an 8px cell of lava must be to light the tile it touches
 FIRE_BLAST_CHANCE = 0.5         # chance (0-1) for a blast to light each flammable tile just outside it
+FIRE_WATER_MIN = 0.375          # how full (0-1) an 8px cell of water must be to count against fire, so thin films don't.
+                                # Moving water puts a tile out once it covers half of any side of it; still water does nothing
+FIRE_WATER_USED = 2.0           # cells of water used up by putting out one tile (a whole tile of water is 16)
+FIRE_RELIGHT_DELAY = 2.0        # s before a tile that was put out can catch again
 FIRE_DAMAGE = 1                 # to the player or an enemy, per touch
 FIRE_GRACE = 8                  # px: a burning tile only counts as touching when more than this much of it lines up with
                                 # you (or an enemy or TNT), so clipping the edge of a nearly diagonal one is safe
