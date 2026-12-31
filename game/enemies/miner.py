@@ -127,8 +127,10 @@ class Miner(Zombie):
             right = max(zone.right for zone in zones) - self.rect.left
             if self.fleeing:
                 way = self.fleeing  # sticks with it, or it would turn back as soon as it left a wall
-            elif left == right:
-                way = -self.facing  # right on top of it, as when its own dynamite bounced straight back off a wall
+            elif left == right or (len(zones) == 1 and self.dynamite and not self.dynamite.block):
+                # Right on top of it, as when its own dynamite bounced straight back off a wall. Or that's still in
+                # the air, having bumped a low ceiling: it may be level with the miner now, but it's flying ahead
+                way = -self.facing
             else:
                 way = -1 if left < right else 1
             # Backed up to a wall, it runs the other way, unless it's only in the half tile of extra room
