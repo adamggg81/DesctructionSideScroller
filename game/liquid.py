@@ -352,6 +352,49 @@ class Liquid:
             return 0.0, 0.0
         return depth / (last - first + 1), moving / volume * CELL / WATER_FLOW_SMOOTHING
 
+    def take(self, cells: list[int], total: float):
+        """Use up `total` cells' worth of the liquid in `cells`, or all of it if there's less."""
+        for i, k in enumerate(cells):
+            taken = min(self.amount[k], total / (len(cells) - i))  # an even share of what's left to take
+            self.amount[k] -= taken
+            total -= taken
+            self.active.update((k, k - 1, k + 1, k - self.width))
+
+    def covering(self, col: int, row: int, side: tuple[int, int], least: float, moving: bool = False) -> list[int]:
+        """The liquid cells at least `least` full against one side of a tile, if they cover half of it
+        or more; otherwise none. `side` is (0, -1) for its top, (1, 0) for its right, and so on.
+        `moving` counts only liquid that moved this frame, or is right beside some that did."""
+        dc, dr = side
+        first = (row + dr) * N * self.width + (col + dc) * N  # top left cell of the tile on that side
+        if dc:
+            edge = first + (N - 1 if dc < 0 else 0)
+            cells = range(edge, edge + N * self.width, self.width)
+        else:
+            edge = first + ((N - 1) * self.width if dr < 0 else 0)
+            cells = range(edge, edge + N)
+            if dr > 0:
+                least = max(least, FULL)  # liquid under a tile only touches it when its cell is full
+        found = [k for k in cells if self.amount[k] >= least and not (moving and k not in self.touched)]
+        return found if len(found) * 2 >= N else []
+
+    def touching_tiles(self, least: float) -> set[tuple[int, int]]:
+        """The solid cells against liquid at least `least` full, near anything that just moved. Liquid
+        under a tile touches it only once its own cell is full."""
+        amount, solid, width = self.amount, self.solid, self.width
+        found = set()
+        for k in self.touched:
+            a = amount[k]
+            if a >= least:
+                if solid[k - 1]:
+                    found.add(k - 1)
+                if solid[k + 1]:
+                    found.add(k + 1)
+                if solid[k + width]:
+                    found.add(k + width)
+                if a >= FULL and solid[k - width]:
+                    found.add(k - width)
+        return {self.tile_of(n) for n in found}
+
     def burns(self, rect: pygame.Rect) -> bool:
         return self.touches(rect, LAVA_BURN_MIN)
 

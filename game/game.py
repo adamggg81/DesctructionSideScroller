@@ -9,13 +9,14 @@ from .boulder import ROCK, Boulder
 from .camera import Camera
 from .effects import Effects
 from .exit_door import ExitDoor
+from .fire import ASH_COLOR, Fire
 from .gamepad import Gamepad
 from .ladder import Ladder
 from .music import Music
 from .sfx import Sfx
 from .enemies.cannon import MUZZLE
 from .enemies import Arrow, Bat, Cannon, Corpse, Enemy, Explosive, Frog, Miner, Mole, Pickaxe, Skeleton, ThrownDynamite, Zombie
-from .level import DIRT, EMPTY, STONE, TILE_TYPES, TNT, Level
+from .level import DIRT, EMPTY, STONE, TILE_TYPES, TNT, WOOD, Level
 from .player import DIRECTIONS, Player
 from .settings import (
     BAT_ROOM_CHANCE, BOULDER_DAMAGE, BOULDER_DAMAGE_SPEED, BOULDER_ENEMY_COOLDOWN, BOULDER_KNOCKBACK,
@@ -24,7 +25,7 @@ from .settings import (
     CANNON_HEADROOM, CANNON_MAX_BOULDERS, CANNON_PERCH_HEIGHT, CANNON_ROOM_CHANCE,
     CUT_METER_COLOR, CUT_METER_COST, CUT_METER_EMPTY_COLOR, CUT_METER_FLASH_TIME, CUT_METER_KILL_GAIN, CUT_METER_LOW,
     CUT_METER_LOW_COLOR, CUT_METER_MAX, DIFFICULTY,
-    EXIT_COLOR, FPS, FROG_CROAK_GAP, FROG_ROOM_CHANCE, FROG_WATER_ROOM_CHANCE, FROG_WATER_ROOM_RANGE, LADDER_START_COUNT,
+    EXIT_COLOR, FIRE_DAMAGE, FIRE_ENEMY_COOLDOWN, FIRE_KNOCK_UP, FIRE_LAVA_MIN, FPS, FROG_CROAK_GAP, FROG_ROOM_CHANCE, FROG_WATER_ROOM_CHANCE, FROG_WATER_ROOM_RANGE, LADDER_START_COUNT,
     LAVA_DAMAGE, LAVA_ENEMY_COOLDOWN, LAVA_KNOCK_UP, LAVA_PLAYER_OPACITY, LAVA_PLAYER_OUTLINE, MAX_DIFFICULTY, MAX_DT,
     MINER_ROOM_CHANCE,
     MOLE_LAVA_SPACING, MOLE_ROCK_RADIUS, MOLE_SAFE_RADIUS, MOLE_SPACING, MOLES, PLAYER_MAX_HEALTH,
@@ -79,6 +80,7 @@ class Game:
         self.camera = Camera(self.level.pixel_width, self.level.pixel_height)
         self.camera.snap_to(self.player.rect)
         self.effects = Effects()
+        self.fire = Fire(self.level)
         self.strike_cooldown = 0.0
         self.croak_cooldown = 0.0  # > 0 while every frog keeps quiet
         self.tiles_destroyed = 0
@@ -260,7 +262,7 @@ class Game:
                 row += 1
 
     def spawn_moles(self) -> list[Mole]:
-        """Seal moles inside large blocks of dirt and stone, clearing just the cell each starts in.
+        """Seal moles inside large blocks of dirt, stone and wood, clearing just the cell each starts in.
         They start clear of lava too, buried or not."""
         level, r = self.level, MOLE_ROCK_RADIUS
         rng = random.Random(level.seed + 3)  # its own stream, so other enemies don't shift
@@ -275,7 +277,7 @@ class Game:
             if (max(abs(col - start[0]), abs(row - start[1])) > MOLE_SAFE_RADIUS
                     and all(max(abs(col - c), abs(row - w)) > MOLE_SPACING for c, w in cells)
                     and all(max(abs(col - c), abs(row - w)) > MOLE_LAVA_SPACING for c, w in level.lava_tiles)
-                    and all(level.get(c, w) in (DIRT, STONE)
+                    and all(level.get(c, w) in (DIRT, STONE, WOOD)
                             for w in range(row - r, row + r + 1) for c in range(col - r, col + r + 1))):
                 cells.append((col, row))
         for cell in cells:
@@ -339,6 +341,8 @@ class Game:
                     continue
                 elif event.key == pygame.K_b:
                     self.drop_boulder()
+                elif event.key == pygame.K_f:
+                    self.light_fire()
                 elif event.key in EXIT_KEYS:
                     self.try_exit()
                 elif event.key in JUMP_KEYS:
@@ -368,6 +372,30 @@ class Game:
         if ahead and BOULDER_SPEED_X and not player.dead:
             self.boulders.append(Boulder(col + ahead * player.facing, row, player.facing * BOULDER_SPEED_X))
 
+    def light_fire(self):
+        """Debug: set fire to a tile right next to the player, aimed like a strike: ahead, or up or
+        down with W or S held. Of the two tiles ahead, the first that can catch."""
+        if self.player.dead:
+            return
+        direction = self.aim(*self.held_up_down())
+        d = DIRECTIONS[direction]
+        for cell in self.player.strike_targets(direction):
+            if self.fire.ignite(*cell, side=(-int(d.x), -int(d.y))):
+                break
+
+    def held_up_down(self) -> tuple[bool, bool]:
+        keys, pad = pygame.key.get_pressed(), self.gamepad.held
+        return (keys[pygame.K_w] or keys[pygame.K_UP] or "up" in pad,
+                keys[pygame.K_s] or keys[pygame.K_DOWN] or "down" in pad)
+
+    def aim(self, up: bool, down: bool) -> str:
+        """The direction a strike goes."""
+        if up:
+            return "up"
+        if down:
+            return "down"
+        return "right" if self.player.facing > 0 else "left"
+
     def handle_gamepad(self):
         """Gamepad button presses. Held ones (move, crouch, strike) are read in update()."""
         pad = self.gamepad
@@ -392,14 +420,15 @@ class Game:
             self.won = True
 
     def update(self, dt: float):
+        self.sfx.update_crackle(dt, [] if self.won else self.fire.sounds(), pygame.Vector2(self.player.rect.center),
+                                self.camera.pos.x)
         if self.won:
             return
         keys = pygame.key.get_pressed()
         pad = self.gamepad.held
         left = keys[pygame.K_a] or keys[pygame.K_LEFT] or "left" in pad
         right = keys[pygame.K_d] or keys[pygame.K_RIGHT] or "right" in pad
-        up = keys[pygame.K_w] or keys[pygame.K_UP] or "up" in pad
-        down = keys[pygame.K_s] or keys[pygame.K_DOWN] or "down" in pad
+        up, down = self.held_up_down()
         move = right - left
         crouch = keys[pygame.K_LSHIFT] or keys[pygame.K_RSHIFT] or "crouch" in pad
         climb = down - up
@@ -443,6 +472,7 @@ class Game:
         self.check_enemy_contact()
         self.update_spikes(dt)
         self.burn_in_lava()
+        self.burn_in_fire()
         self.roll_boulders(dt)
         self.update_blocks(dt)
         self.update_arrows(dt)
@@ -457,15 +487,10 @@ class Game:
         self.strike_cooldown -= dt
         wants_strike = keys[pygame.K_j] or pygame.mouse.get_pressed()[0] or "strike" in pad
         if wants_strike and self.strike_cooldown <= 0 and not self.player.dead:
-            if up:
-                direction = "up"
-            elif down:
-                direction = "down"
-            else:
-                direction = "right" if self.player.facing > 0 else "left"
-            self.strike(direction)
+            self.strike(self.aim(up, down))
             self.strike_cooldown = STRIKE_COOLDOWN
 
+        self.update_fire(dt)
         self.remove_defeated()
         for liquid in self.level.liquids:
             liquid.update(dt)
@@ -553,6 +578,27 @@ class Game:
             self.tnt_lava_turn = (self.tnt_lava_turn + 1) % TNT_LAVA_STAGGER_FRAMES
         for block in blocks:
             if not block.lit and self.in_deep_lava(block.rect) and block.ignite():
+                self.play_sound("fuse", block.rect.center)  # no shake: it may be far away
+
+    def burn_in_fire(self):
+        """Hurt anyone touching a burning tile, and light TNT next to one."""
+        player = self.player
+        cell = None if player.dead or player.invulnerable > 0 else self.fire.touching(player.rect)
+        if cell:
+            tile = self.level.cell_rect(*cell)
+            if player.rect.right <= tile.left or player.rect.left >= tile.right:  # beside them: thrown back from it
+                burned = player.hurt(FIRE_DAMAGE, tile.centerx)
+            else:  # under or over them: a hop that keeps their sideways speed
+                going = 1 if player.vel.x >= 0 else -1
+                burned = player.hurt(FIRE_DAMAGE, player.rect.centerx - going, (abs(player.vel.x), -FIRE_KNOCK_UP))
+            if burned:
+                self.camera.add_shake(5)
+        for enemy in self.enemies:
+            if enemy.alive and enemy.fire_cooldown <= 0 and self.fire.touching(enemy.rect, enemy.FIRE_REACH):
+                enemy.take_damage(FIRE_DAMAGE)
+                enemy.fire_cooldown = FIRE_ENEMY_COOLDOWN
+        for block in self.tnts:
+            if not block.lit and self.fire.touching(block.rect) and block.ignite():
                 self.play_sound("fuse", block.rect.center)  # no shake: it may be far away
 
     def in_deep_lava(self, block: pygame.Rect) -> bool:
@@ -877,14 +923,26 @@ class Game:
         else:
             self.sfx.play(name, pygame.Vector2(where), pygame.Vector2(self.player.rect.center), self.camera.pos.x)
 
-    def break_tile(self, col: int, row: int, debris: int = 12, count: bool = True) -> bool:
+    def update_fire(self, dt: float):
+        """Light what lava touches, break the tiles that burn out, and steam where water puts one out."""
+        lava = self.level.lava
+        if lava in self.level.liquids:
+            for cell in lava.touching_tiles(FIRE_LAVA_MIN):
+                self.fire.ignite(*cell)
+        for cell in self.fire.update(dt):
+            self.break_tile(*cell, debris=8, count=False, color=ASH_COLOR)
+        for cell in self.fire.put_out:
+            self.effects.steam(pygame.Vector2(self.level.cell_rect(*cell).center))
+
+    def break_tile(self, col: int, row: int, debris: int = 12, count: bool = True, color: tuple | None = None) -> bool:
         """Destroy a tile, throwing `debris` bits. Returns False, changing nothing, if there's no
-        destructible tile there. `count=False` leaves it out of the "Tiles destroyed" total."""
+        destructible tile there. `count=False` leaves it out of the "Tiles destroyed" total.
+        `color` is the debris color, normally the tile's own."""
         tile = self.level.get(col, row)
         if tile not in TILE_TYPES or not TILE_TYPES[tile].destructible:
             return False
         self.level.set(col, row, EMPTY)
-        self.effects.debris(pygame.Vector2(self.level.cell_rect(col, row).center), TILE_TYPES[tile].color, debris)
+        self.effects.debris(pygame.Vector2(self.level.cell_rect(col, row).center), color or TILE_TYPES[tile].color, debris)
         if count:
             self.tiles_destroyed += 1
         return True
@@ -905,6 +963,7 @@ class Game:
     def explode(self, cell: tuple[int, int], r: int, damage: int, knockback: float, from_arrow: bool = False):
         """Blast every cell within r tiles of `cell` (a square: 3x3 at radius 1, 5x5 at radius 2):
         break destructible tiles, light any TNT, hurt the player and enemies.
+        Flammable tiles just outside it may catch fire.
         One `from_arrow` spares the enemies that arrows glance off."""
         col, row = cell
         blast = self.blast_area(cell, r)
@@ -912,6 +971,7 @@ class Game:
         for dr in range(-r, r + 1):
             for dc in range(-r, r + 1):
                 self.break_tile(col + dc, row + dr)  # TNT is lit below instead
+        self.fire.ignite_around(cell, r)
         self.effects.explosion(center, TILE * (r + 0.5))
         self.play_sound("explosion", center)
         self.camera.add_shake(6 + 2 * r)
@@ -977,6 +1037,7 @@ class Game:
         offset = self.camera.offset
         self.screen.fill((0, 0, 0))
         self.level.draw(self.screen, offset, self.show_grid)
+        self.fire.draw(self.screen, offset)
         view = self.screen.get_rect().move(int(offset.x), int(offset.y)).inflate(TILE * 2, TILE * 2)
         self.exit_door.draw(self.screen, offset)
         for spike in self.spikes:
@@ -1062,7 +1123,7 @@ class Game:
         controls = [
             "A/D move   SPACE jump   SHIFT crouch/crawl   J/click: strike (hold W/S: up/down)   G grid   R new level",
             "Right-click: place ladder   hold W/S at a ladder: climb   SPACE: jump off   W/UP at door: exit",
-            f"1-{min(9, len(test_levels.LEVELS))}: test levels (R restarts one)   0: back to random levels   PgUp/PgDn: difficulty   B: drop a boulder   M mute",
+            f"1-{min(9, len(test_levels.LEVELS))}: test levels (R restarts one)   0: back to random levels   PgUp/PgDn: difficulty   B: drop a boulder   F: light wood   M mute",
         ]
         if self.gamepad.connected:  # SNES-style button names
             controls.append("Gamepad: B jump   Y strike   X ladder   L/R crouch   Up at door: exit   Select+Start: new level")

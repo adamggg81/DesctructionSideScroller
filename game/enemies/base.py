@@ -84,6 +84,7 @@ class Enemy(PhysicsBody):
     STOMPABLE = True        # can be defeated by landing on its head
     HIT_BY_ARROWS = True    # skeleton arrows damage it (False: they fly straight through)
     HIT_BY_PICKAXES = True  # same for miners' pickaxes
+    FIRE_REACH = 1  # px: how close a burning tile must be to hurt it (1 is touching)
     STOPS_ARROWS = False    # True: arrows and pickaxes glance off it, and explosive arrows go off without hurting it
     HIT_BY_BOULDERS = True  # False: boulders bounce off it like a wall, and don't hurt it
     FLIES = False           # True: no gravity, it moves itself in both directions
@@ -104,6 +105,7 @@ class Enemy(PhysicsBody):
         self.was_hurt = False   # took damage this frame (for its sound); the game clears it
         self.spike_cooldown = 0.0  # > 0 while spikes can't hurt it again
         self.lava_cooldown = 0.0   # > 0 while lava can't hurt it again
+        self.fire_cooldown = 0.0   # > 0 while fire can't hurt it again
         self.boulder_cooldown = 0.0  # > 0 while boulders can't hurt it again
         self.prev_rect = self.rect.copy()  # where it was last frame: which side it touched a spike from
         self.projectiles = []   # things it fired this frame; the game collects them after update()
@@ -135,6 +137,7 @@ class Enemy(PhysicsBody):
         self.hurt_timer = max(0.0, self.hurt_timer - dt)
         self.spike_cooldown = max(0.0, self.spike_cooldown - dt)
         self.lava_cooldown = max(0.0, self.lava_cooldown - dt)
+        self.fire_cooldown = max(0.0, self.fire_cooldown - dt)
         self.boulder_cooldown = max(0.0, self.boulder_cooldown - dt)
         self.think(dt, level, player)
         self.move(dt, level, blockers)

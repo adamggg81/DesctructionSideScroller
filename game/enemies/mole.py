@@ -25,10 +25,10 @@ import pygame
 
 from ..settings import (
     MOLE_ACTIVE_RANGE, MOLE_BORED_TIME, MOLE_CHASE_IN_TUNNELS, MOLE_CHASE_RANGE, MOLE_DIG_TIME_DIRT,
-    MOLE_DIG_TIME_STONE, MOLE_EMERGE_TIME, MOLE_GIVE_UP_RANGE, MOLE_HITBOX, MOLE_LIQUID_CAUTION, MOLE_REST_TIME,
+    MOLE_DIG_TIME_STONE, MOLE_DIG_TIME_WOOD, MOLE_EMERGE_TIME, MOLE_GIVE_UP_RANGE, MOLE_HITBOX, MOLE_LIQUID_CAUTION, MOLE_REST_TIME,
     MOLE_SPEED, MOLE_TURN_CHANCE, TILE,
 )
-from ..tiles import DIRT, EMPTY, STONE
+from ..tiles import DIRT, EMPTY, STONE, WOOD
 from .base import Enemy
 
 FUR = (92, 74, 70)
@@ -38,7 +38,8 @@ CLAW = (240, 226, 206)
 EYE = (20, 14, 16)
 EYE_CHASING = (255, 60, 50)
 
-DIG_TIMES = {DIRT: MOLE_DIG_TIME_DIRT, STONE: MOLE_DIG_TIME_STONE}  # tiles it can dig at all
+# Tiles it can dig at all
+DIG_TIMES = {DIRT: MOLE_DIG_TIME_DIRT, STONE: MOLE_DIG_TIME_STONE, WOOD: MOLE_DIG_TIME_WOOD}
 DIRECTIONS = ((1, 0), (-1, 0), (0, 1), (0, -1))
 GRIP = 4  # solid cells among the 8 around it needed to hold on: true even where its tunnels cross
 REPLAN_TIME = 0.25  # s between looks for a route while it's waiting for the player to come within reach
@@ -49,6 +50,8 @@ class Mole(Enemy):
     MAX_HEALTH = 1
     CONTACT_DAMAGE = 1
     COLOR = FUR
+
+    FIRE_REACH = (TILE - MOLE_HITBOX) // 2 + 1  # it's smaller than its tunnel, so it never quite touches the walls
 
     def __init__(self, cell: tuple[int, int]):
         """Starts centered in `cell`, which should be open."""

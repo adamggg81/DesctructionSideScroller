@@ -15,6 +15,9 @@ BOULDER = 5
 # A miner's dynamite once it has landed: TNT, except that liquid flows through its cell.
 DYNAMITE = 6
 
+# A breakable tile like dirt and stone, in TILE_TYPES, but it burns (see fire.py)
+WOOD = 7
+
 # Ore deposits embedded in a destructible tile (Level.ore)
 NO_ORE, COPPER, GOLD, CRYSTAL = 0, 1, 2, 3
 
@@ -30,10 +33,12 @@ class TileType:
     name: str
     destructible: bool
     color: tuple  # representative color, used for debris
+    flammable: bool = False
 
 
 TILE_TYPES = {
     DIRT: TileType("dirt", True, (134, 92, 58)),
     STONE: TileType("stone", True, (118, 118, 126)),
+    WOOD: TileType("wood", True, (143, 114, 81), flammable=True),
     METAL: TileType("metal", False, (150, 168, 190)),
 }

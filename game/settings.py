@@ -55,6 +55,10 @@ MAX_DT = 1 / 30  # clamp frame time so a hitch can't push anything through a til
 # Level size in tiles, whatever the screen size
 LEVEL_COLS = 240
 LEVEL_ROWS = 68
+# Percent of a random level's breakable tiles (dirt and stone) that are wood instead, in clumps. 0 is none
+WOOD_PERCENT = 8
+WOOD_CLUMP_WIDTH = (3, 8)   # tiles: smallest and largest clump
+WOOD_CLUMP_HEIGHT = (2, 4)
 # One cave room per this many tiles, so a smaller level gets fewer rooms rather than cramped ones
 ROOM_SPACING_W = 30
 ROOM_SPACING_H = 17
@@ -198,6 +202,7 @@ MOLE_HITBOX = 26             # px, square: what touches you and what your sword 
 MOLE_SPEED = 80.0            # px/s through open tunnel
 MOLE_DIG_TIME_DIRT = 0.35    # s to dig out one dirt tile, before it moves in
 MOLE_DIG_TIME_STONE = 0.9    # same for stone. It can't dig metal or TNT
+MOLE_DIG_TIME_WOOD = 0.6     # same for wood
 MOLE_TURN_CHANCE = 0.25      # chance at each tile that a wandering mole turns instead of going straight on
 MOLE_BORED_TIME = 3.0        # s awake without digging anything before a wandering mole sets off for fresh rock,
                              # through open caves if need be
@@ -340,6 +345,28 @@ LAVA_BURN_MIN = 0.9             # lava hurts if any one 8px cell of it touching 
                                 # Keep it above WATER_THIN, so drying films are safe
 LAVA_STONE_MIN = 0.25           # how full both must be to make stone where lava meets water. Less than that just
                                 # fizzles away, so a trickle doesn't turn into whole tiles
+
+# ---------------------------------------------------------------------- fire
+FIRE_BURN_TIME = 4.0            # s a tile burns before it breaks
+FIRE_CATCH_TIME = 1.0           # s a tile takes to catch: its flames grow, and it can't hurt anyone or light TNT yet
+FIRE_WARNING_TIME = 1.0         # s before it breaks that glowing cracks show
+FIRE_HEAT = 8                   # tiles: the farthest a fire can spread from where it started
+FIRE_SPREAD_INTERVAL = 0.5      # s between a burning tile's chances to light the tiles touching it
+FIRE_SPREAD_CHANCE_UP = 0.3     # chance each time (0-1) to light the tile above, if it's flammable
+FIRE_SPREAD_CHANCE_SIDE = 0.18  # same for the tile on each side
+FIRE_SPREAD_CHANCE_DOWN = 0.1   # same for the tile below
+FIRE_LAVA_MIN = 0.25            # how full (0-1) an 8px cell of lava must be to light the tile it touches
+FIRE_BLAST_CHANCE = 0.5         # chance (0-1) for a blast to light each flammable tile just outside it
+FIRE_WATER_MIN = 0.375          # how full (0-1) an 8px cell of water must be to count against fire, so thin films don't.
+                                # Moving water puts a tile out once it covers half of any side of it; still water does nothing
+FIRE_WATER_USED = 2.0           # cells of water used up by putting out one tile (a whole tile of water is 16)
+FIRE_RELIGHT_DELAY = 2.0        # s before a tile that was put out can catch again
+FIRE_SOUND_TILES = 8           # tiles burning right by you that make the crackling its loudest. Fewer are quieter
+FIRE_DAMAGE = 1                 # to the player or an enemy, per touch
+FIRE_GRACE = 8                  # px: a burning tile only counts as touching when more than this much of it lines up with
+                                # you (or an enemy or TNT), so clipping the edge of a nearly diagonal one is safe
+FIRE_KNOCK_UP = launch_speed(0.75)  # upward speed, rising 0.75 tiles, given to a player burned from below or above
+FIRE_ENEMY_COOLDOWN = 1.0       # s before fire can hurt the same enemy again (the player uses INVULNERABLE_TIME)
 
 # ---------------------------------------------------------------------- ladders
 LADDER_START_COUNT = 5       # ladders in the inventory at the start of each level
