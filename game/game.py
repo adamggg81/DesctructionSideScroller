@@ -25,7 +25,7 @@ from .settings import (
     CANNON_HEADROOM, CANNON_MAX_BOULDERS, CANNON_PERCH_HEIGHT, CANNON_ROOM_CHANCE,
     CUT_METER_COLOR, CUT_METER_COST, CUT_METER_EMPTY_COLOR, CUT_METER_FLASH_TIME, CUT_METER_KILL_GAIN, CUT_METER_LOW,
     CUT_METER_LOW_COLOR, CUT_METER_MAX, DIFFICULTY,
-    EXIT_COLOR, FPS, FROG_CROAK_GAP, FROG_ROOM_CHANCE, FROG_WATER_ROOM_CHANCE, FROG_WATER_ROOM_RANGE, LADDER_START_COUNT,
+    EXIT_COLOR, FIRE_LAVA_MIN, FPS, FROG_CROAK_GAP, FROG_ROOM_CHANCE, FROG_WATER_ROOM_CHANCE, FROG_WATER_ROOM_RANGE, LADDER_START_COUNT,
     LAVA_DAMAGE, LAVA_ENEMY_COOLDOWN, LAVA_KNOCK_UP, LAVA_PLAYER_OPACITY, LAVA_PLAYER_OUTLINE, MAX_DIFFICULTY, MAX_DT,
     MINER_ROOM_CHANCE,
     MOLE_LAVA_SPACING, MOLE_ROCK_RADIUS, MOLE_SAFE_RADIUS, MOLE_SPACING, MOLES, PLAYER_MAX_HEALTH,
@@ -898,6 +898,11 @@ class Game:
             self.sfx.play(name, pygame.Vector2(where), pygame.Vector2(self.player.rect.center), self.camera.pos.x)
 
     def update_fire(self, dt: float):
+        """Light what lava touches, and break the tiles that burn out."""
+        lava = self.level.lava
+        if lava in self.level.liquids:
+            for cell in lava.touching_tiles(FIRE_LAVA_MIN):
+                self.fire.ignite(*cell)
         for cell in self.fire.update(dt):
             self.break_tile(*cell, debris=8, count=False, color=ASH_COLOR)
 
@@ -930,6 +935,7 @@ class Game:
     def explode(self, cell: tuple[int, int], r: int, damage: int, knockback: float, from_arrow: bool = False):
         """Blast every cell within r tiles of `cell` (a square: 3x3 at radius 1, 5x5 at radius 2):
         break destructible tiles, light any TNT, hurt the player and enemies.
+        Flammable tiles just outside it may catch fire.
         One `from_arrow` spares the enemies that arrows glance off."""
         col, row = cell
         blast = self.blast_area(cell, r)
@@ -937,6 +943,7 @@ class Game:
         for dr in range(-r, r + 1):
             for dc in range(-r, r + 1):
                 self.break_tile(col + dc, row + dr)  # TNT is lit below instead
+        self.fire.ignite_around(cell, r)
         self.effects.explosion(center, TILE * (r + 0.5))
         self.play_sound("explosion", center)
         self.camera.add_shake(6 + 2 * r)

@@ -352,6 +352,24 @@ class Liquid:
             return 0.0, 0.0
         return depth / (last - first + 1), moving / volume * CELL / WATER_FLOW_SMOOTHING
 
+    def touching_tiles(self, least: float) -> set[tuple[int, int]]:
+        """The solid cells against liquid at least `least` full, near anything that just moved. Liquid
+        under a tile touches it only once its own cell is full."""
+        amount, solid, width = self.amount, self.solid, self.width
+        found = set()
+        for k in self.touched:
+            a = amount[k]
+            if a >= least:
+                if solid[k - 1]:
+                    found.add(k - 1)
+                if solid[k + 1]:
+                    found.add(k + 1)
+                if solid[k + width]:
+                    found.add(k + width)
+                if a >= FULL and solid[k - width]:
+                    found.add(k - width)
+        return {self.tile_of(n) for n in found}
+
     def burns(self, rect: pygame.Rect) -> bool:
         return self.touches(rect, LAVA_BURN_MIN)
 

@@ -354,6 +354,8 @@ FIRE_SPREAD_INTERVAL = 0.5      # s between a burning tile's chances to light th
 FIRE_SPREAD_CHANCE_UP = 0.3     # chance each time (0-1) to light the tile above, if it's flammable
 FIRE_SPREAD_CHANCE_SIDE = 0.18  # same for the tile on each side
 FIRE_SPREAD_CHANCE_DOWN = 0.1   # same for the tile below
+FIRE_LAVA_MIN = 0.25            # how full (0-1) an 8px cell of lava must be to light the tile it touches
+FIRE_BLAST_CHANCE = 0.5         # chance (0-1) for a blast to light each flammable tile just outside it
 
 # ---------------------------------------------------------------------- ladders
 LADDER_START_COUNT = 5       # ladders in the inventory at the start of each level

@@ -1,7 +1,8 @@
 """Fire: burning tiles. Each one chars, spreads to the flammable tiles touching it, and breaks
 once it has burned for FIRE_BURN_TIME.
 
-Every tile burns with some heat, and lights its neighbours with one less. At 0 it still burns, but
+Lava lights the tiles it touches, and blasts light some of those around them (see Game.update_fire
+and Game.explode). Every tile burns with some heat, and lights its neighbours with one less. At 0 it still burns, but
 doesn't spread, so a fire never gets more than FIRE_HEAT tiles from where it started.
 
 This keeps track of what's burning and draws it. The game breaks the tiles that burn out (see
@@ -14,7 +15,7 @@ import random
 import pygame
 
 from .settings import (
-    FIRE_BURN_TIME, FIRE_HEAT, FIRE_SPREAD_CHANCE_DOWN, FIRE_SPREAD_CHANCE_SIDE, FIRE_SPREAD_CHANCE_UP,
+    FIRE_BLAST_CHANCE, FIRE_BURN_TIME, FIRE_HEAT, FIRE_SPREAD_CHANCE_DOWN, FIRE_SPREAD_CHANCE_SIDE, FIRE_SPREAD_CHANCE_UP,
     FIRE_SPREAD_INTERVAL, FIRE_WARNING_TIME, TILE,
 )
 from .tiles import TILE_TYPES
@@ -60,6 +61,15 @@ class Fire:
             return False
         self.burning[col, row] = Burning(heat)
         return True
+
+    def ignite_around(self, cell: tuple[int, int], r: int):
+        """A blast reaching `r` tiles from `cell` may light each tile of the ring just outside it. The
+        ring's corners only touch the blast diagonally, so they're spared."""
+        col, row = cell
+        for along in range(-r, r + 1):
+            for dc, dr in ((along, -r - 1), (along, r + 1), (-r - 1, along), (r + 1, along)):
+                if random.random() < FIRE_BLAST_CHANCE:
+                    self.ignite(col + dc, row + dr)
 
     def update(self, dt: float) -> list[tuple[int, int]]:
         """Burn and spread. Returns the tiles that burned out, for the caller to break."""

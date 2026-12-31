@@ -53,25 +53,26 @@ Change the buttons with `GAMEPAD_BUTTONS` in `game/settings.py`. Muting, the gri
 
 Small hand-made levels for playtesting specific situations, defined as ASCII maps in `game/test_levels.py`. Load one with the number keys in game (**0** goes back to random levels, **R** restarts the current one), or start in one with `.venv\Scripts\python main.py --test 2` (or `--test snag_tiles`; `--help` lists them). The newest is first. The number keys only go up to 9, so load the later ones by name.
 
-1. `wood`: wood beside dirt, stone and metal: a hut, a bridge over water, a beam, a wall with TNT against it, a mole that can dig through it, and a big block to burn with **F**.
-2. `miner`: miners behind a 1-tile obstacle, down a pit, on a shelf overhead, under a ceiling too low for pickaxes, by TNT and a wall, and with a zombie and a skeleton.
-3. `cannon`: a cannon on a perch over open floor, one on the floor among steps with a zombie beside it, one with a skeleton shooting it in the back, and one under a low ceiling.
-4. `boulder`: a boulder at rest to push into a hole, and one rolling at you through two zombies and into a 1-wide hole. Farther on are steps, spikes, TNT, a pool and a metal hole to try more on: **B** drops one.
-5. `lava_tnt`: TNT to push into a deep lava pool, a 1-deep one and a 1-wide hole, a puddle too shallow to light it, and lava overhead to strike loose beside it.
-6. `buried_lava`: lava sealed in the rock, over the ceiling, under the floor between two moles, and beside TNT.
-7. `lava`: a lava pool to drain, water to drop into lava, lava to drop into water, the two side by side, and enemies beyond a lava pool.
-8. `wall_detour`: a bat behind a wall has to fly down and under it to reach you.
-9. `crazy_tnt`: rows of TNT right next to you.
-10. `snag_tiles`: single tiles and short pillars at the bat's hover height (the bat used to get stuck on these).
-11. `wake_range`: bats 6, 9 and 14 tiles away, and one up a shaft too high above you to wake until you climb.
-12. `strike_reach`: bats overhead in a tall room for practicing up-strikes, and a nook with a 1-tile roof that strikes must not reach through.
-13. `winding_tunnel`: a bat in a sealed cave above you, joined to your room only by a winding 1-tile tunnel.
-14. `mixed`: bats with a zombie, a skeleton, TNT and spikes.
-15. `water`: a pool to drain through its wall, one overhead to break from below, and one with TNT against its wall.
-16. `push`: TNT to push into another block, a hole, over spikes, out from under a stack, against a zombie and off a ledge.
-17. `mole_dig`: moles tunneling through the rock under you, around metal and TNT and through stone.
-18. `crawl`: a 1-tile tunnel, TNT under a ceiling spike, a ledge to crawl off, a flooded passage, and a tunnel with a pit in its floor.
-19. `frog`: frogs over steps, behind a 4-tile wall, beyond a 1-tile tunnel, in a pool and past a spike pit.
+1. `fire`: a wall to strike so lava pours onto wood, a zombie on a wooden floor, and TNT with wood just outside its blast.
+2. `wood`: wood beside dirt, stone and metal: a hut, a bridge over water, a beam, a wall with TNT against it, a mole that can dig through it, and a big block to burn with **F**.
+3. `miner`: miners behind a 1-tile obstacle, down a pit, on a shelf overhead, under a ceiling too low for pickaxes, by TNT and a wall, and with a zombie and a skeleton.
+4. `cannon`: a cannon on a perch over open floor, one on the floor among steps with a zombie beside it, one with a skeleton shooting it in the back, and one under a low ceiling.
+5. `boulder`: a boulder at rest to push into a hole, and one rolling at you through two zombies and into a 1-wide hole. Farther on are steps, spikes, TNT, a pool and a metal hole to try more on: **B** drops one.
+6. `lava_tnt`: TNT to push into a deep lava pool, a 1-deep one and a 1-wide hole, a puddle too shallow to light it, and lava overhead to strike loose beside it.
+7. `buried_lava`: lava sealed in the rock, over the ceiling, under the floor between two moles, and beside TNT.
+8. `lava`: a lava pool to drain, water to drop into lava, lava to drop into water, the two side by side, and enemies beyond a lava pool.
+9. `wall_detour`: a bat behind a wall has to fly down and under it to reach you.
+10. `crazy_tnt`: rows of TNT right next to you.
+11. `snag_tiles`: single tiles and short pillars at the bat's hover height (the bat used to get stuck on these).
+12. `wake_range`: bats 6, 9 and 14 tiles away, and one up a shaft too high above you to wake until you climb.
+13. `strike_reach`: bats overhead in a tall room for practicing up-strikes, and a nook with a 1-tile roof that strikes must not reach through.
+14. `winding_tunnel`: a bat in a sealed cave above you, joined to your room only by a winding 1-tile tunnel.
+15. `mixed`: bats with a zombie, a skeleton, TNT and spikes.
+16. `water`: a pool to drain through its wall, one overhead to break from below, and one with TNT against its wall.
+17. `push`: TNT to push into another block, a hole, over spikes, out from under a stack, against a zombie and off a ledge.
+18. `mole_dig`: moles tunneling through the rock under you, around metal and TNT and through stone.
+19. `crawl`: a 1-tile tunnel, TNT under a ceiling spike, a ledge to crawl off, a flooded passage, and a tunnel with a pit in its floor.
+20. `frog`: frogs over steps, behind a 4-tile wall, beyond a 1-tile tunnel, in a pool and past a spike pit.
 
 The map legend is at the top of `game/test_levels.py`: one character per tile (`.` open, `#` dirt, `S` stone, `W` wood, `M` metal, `T` TNT, `>`/`<` boulder rolling right/left, `O` boulder at rest, `^`/`v` floor/ceiling spikes, `P` player, `E` exit door, `Z` zombie, `K` skeleton, `F` frog, `B` bat, `D` mole, `N` miner, `C` cannon (its bottom-left tile), `~` water, `L` lava). Maps get a metal border and are padded to at least a screen. Test levels place only what their map shows: no random enemies, ceiling spikes or TNT. To add one, put it at the front of `LEVELS`: it gets number key 1 and the others move up one.
 
@@ -207,7 +208,10 @@ Difficulty is a whole number starting at 1, with no upper limit. Set the one the
 
 - Wood breaks just like dirt and stone, for the sword, blasts, arrows and moles (`MOLE_DIG_TIME_WOOD`).
 - In random levels it replaces 8% of the dirt and stone (`WOOD_PERCENT`), in clumps (`WOOD_CLUMP_WIDTH`, `WOOD_CLUMP_HEIGHT`). It never changes the shape of the caves, and never starts right beside lava. Nothing grows on it.
-- Wood is the only thing that burns. Only **F** starts a fire for now. Nothing puts one out, and it doesn't hurt anyone.
+- Wood is the only thing that burns. Nothing puts a fire out yet, and it doesn't hurt anyone.
+- Lava lights any wood it touches, unless it's just a trickle (`FIRE_LAVA_MIN`).
+- Any blast (TNT, dynamite, exploding bodies and arrows) breaks the wood inside it, and has a 50% chance (`FIRE_BLAST_CHANCE`) to light each wood tile in the ring just outside. The ring's four corners are spared.
+- For debugging, **F** lights the wood next to you.
 - A burning tile chars for 4s (`FIRE_BURN_TIME`), then breaks. Cracks glow in it for the last second (`FIRE_WARNING_TIME`), so you can tell when a floor is about to go. These tiles don't count toward "Tiles destroyed".
 - Every 0.5s (`FIRE_SPREAD_INTERVAL`) it may light each wood tile touching it, most likely the one above and least likely the one below (`FIRE_SPREAD_CHANCE_UP`, `_SIDE`, `_DOWN`). A fire never spreads more than 8 tiles from where it started (`FIRE_HEAT`), counted in steps up, down, left or right.
 
