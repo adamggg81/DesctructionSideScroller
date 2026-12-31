@@ -13,12 +13,12 @@ from .settings import (
     LEVEL_COLS, LEVEL_ROOMS_H, LEVEL_ROOMS_W, LEVEL_ROWS, MOSS_CHANCE, ORE_VEINS,
     SPIKE_PIT_MAX_WIDTH, SPIKE_PITS, SPIKE_SAFE_RADIUS, SPIKE_SPACING, TILE, TNT_BURIED, TNT_ON_FLOOR,
     TNT_SAFE_RADIUS, TNT_SPACING, VINE_CHANCE, WATER_POOL_DEPTH, WATER_POOL_SPACING, WATER_POOL_WIDTH, WATER_POOLS,
-    WATER_SAFE_RADIUS,
+    WATER_SAFE_RADIUS, WOOD_CLUMP_HEIGHT, WOOD_CLUMP_WIDTH, WOOD_PERCENT,
 )
 from .tile_art import BASE_VARIANTS, EMPTY_VARIANTS, NEIGHBOURS, TileArt
 from .tiles import (  # noqa: F401  (tile ids and TILE_TYPES are imported from here by other modules)
     COPPER, CRYSTAL, DIRT, EMPTY, FLORA_TOP_MASK, FLORA_VINE, GOLD, GRASS, METAL, MOSS, NO_ORE, STONE,
-    TILE_TYPES, TNT, TileType,
+    TILE_TYPES, TNT, WOOD, TileType,
 )
 
 # Generation shape, in tiles
@@ -291,6 +291,7 @@ class Level:
                                             LAVA_POOL_WIDTH, LAVA_POOL_DEPTH, LAVA_POOL_SPACING, LAVA_SAFE_RADIUS,
                                             prefer_deep=True)
         self.lava_tiles += self._bury_lava(random.Random(self.seed ^ 0xB0B1), start, pools)
+        self._place_wood(random.Random(self.seed ^ 0x300D))
 
     def _decorate(self, rng: random.Random, veins: int = ORE_VEINS):
         """Cosmetic only: mineral deposits inside destructible tiles, and grass, moss and vines
@@ -447,6 +448,25 @@ class Level:
                     self._carve(c, r)
                     tiles.append((c, r))
         return tiles
+
+    def _place_wood(self, rng):
+        """Turn clumps of dirt and stone into wood until WOOD_PERCENT of them are. It only swaps solid
+        tiles for solid tiles, so the caves keep their shape. None goes right beside lava."""
+        rock = [(c, r) for r in range(1, self.rows - 1) for c in range(1, self.cols - 1)
+                if self.grid[r][c] in (DIRT, STONE)]
+        by_lava = {(c + dc, r + dr) for c, r in self.lava_tiles for dc in (-1, 0, 1) for dr in (-1, 0, 1)}
+        left = round(len(rock) * WOOD_PERCENT / 100)
+        rng.shuffle(rock)
+        for col, row in rock:  # the middle of each clump
+            if left <= 0:
+                break
+            half_w, half_h = rng.uniform(*WOOD_CLUMP_WIDTH) / 2, rng.uniform(*WOOD_CLUMP_HEIGHT) / 2
+            for r in range(row - math.ceil(half_h), row + math.ceil(half_h) + 1):
+                for c in range(col - math.ceil(half_w), col + math.ceil(half_w) + 1):
+                    if (left > 0 and self.get(c, r) in (DIRT, STONE) and (c, r) not in by_lava
+                            and ((c - col) / half_w) ** 2 + ((r - row) / half_h) ** 2 <= 1):
+                        self.grid[r][c] = WOOD
+                        left -= 1
 
     def _place_tnt(self, rng, start) -> list[tuple[int, int]]:
         """Put TNT_BURIED blocks inside dirt (every neighbour dirt, so none shows until dug

@@ -8,6 +8,7 @@ with dirt), and maps smaller than a screen are padded with dirt. A metal border 
 around every map, so it doesn't need its own.
 
     .  open cave          #  dirt         S  stone        M  metal (unbreakable)
+    W  wood
     T  TNT block          ^  floor spike  v  ceiling spike (needs solid above)
     P  player: the cell the feet are in (the head is the open cell above it)
     E  exit door: its bottom-left cell (the door is 2 wide, 3 tall, all open)
@@ -26,9 +27,10 @@ move up one (past the 9th, load them by name with --test).
 from dataclasses import dataclass
 
 from .settings import SCREEN_TILES_H, SCREEN_TILES_W
-from .tiles import BOULDER, DIRT, EMPTY, METAL, STONE, TNT
+from .tiles import BOULDER, DIRT, EMPTY, METAL, STONE, TNT, WOOD
 
-TERRAIN = {".": EMPTY, "#": DIRT, "S": STONE, "M": METAL, "T": TNT, "O": BOULDER, "~": EMPTY, "L": EMPTY}
+TERRAIN = {".": EMPTY, "#": DIRT, "S": STONE, "W": WOOD, "M": METAL, "T": TNT, "O": BOULDER, "~": EMPTY,
+           "L": EMPTY}
 MARKERS = "PEZKFBDCNv^<>"  # all sit in open cells
 
 
@@ -57,6 +59,26 @@ class Layout:
 
 
 LEVELS = [  # newest first, so the latest ones are on the number keys
+    TestLevel("wood", "Wood beside dirt, stone and metal: a hut, a bridge over water, a beam, a wall with TNT against "
+                      "it, and a mole that can dig through it.", [
+        "............................................................",
+        "............................................................",
+        "............................................................",
+        "..............................WWWWWWWWWW....................",
+        "............................................................",
+        "......WWWWWWWW..............................................",
+        "......W......W.........................W....................",
+        ".............................SS........W....................",
+        ".............................WW.......TW....................",
+        ".P...........................WW.......TW....MM...........E..",
+        "######WWWWWWWW####WWWWWW#####WW####SSSSSSSS#MM##WWWWWW######",
+        "##################~~~~~~###########SSWWWWSS#####WWWWWW######",
+        "##################~~~~~~###########SSWWWWSS#################",
+        "##################~~~~~~###########SSSSSSSS####D############",
+        "############################################################",
+        "############################################################",
+        "############################################################",
+    ]),
     TestLevel("miner", "Miners. One on open floor, one across a 3-tile gap, one on a shelf overhead, one under a low "
                        "ceiling (dynamite only), one by TNT and a wall, and one with a zombie and a skeleton.", [
         "...........................................................########................................................",

@@ -17,7 +17,7 @@ import pygame
 from .settings import (
     CAVE_BG, METAL_CORNER_RADIUS, TILE, TILE_CORNER_RADIUS, TILE_FILLET_RADIUS, TILE_OUTLINE,
 )
-from .tiles import COPPER, CRYSTAL, DIRT, EMPTY, GOLD, GRASS, METAL, MOSS, STONE, TILE_TYPES
+from .tiles import COPPER, CRYSTAL, DIRT, EMPTY, GOLD, GRASS, METAL, MOSS, STONE, TILE_TYPES, WOOD
 
 # Neighbour bits in a solid tile's mask (set = that neighbour is solid)
 N, S, W, E, NW, NE, SW, SE = (1 << i for i in range(8))
@@ -27,8 +27,8 @@ NEIGHBOURS = ((0, -1, N), (0, 1, S), (-1, 0, W), (1, 0, E),
 BASE_VARIANTS = 3   # texture variations per destructible tile type
 EMPTY_VARIANTS = 4  # backdrop variations (also pick grass and vine layouts)
 
-RIM = {DIRT: (82, 54, 32), STONE: (70, 70, 80), METAL: (56, 64, 80)}
-HIGHLIGHT = {DIRT: (162, 118, 80), STONE: (150, 150, 160), METAL: (206, 218, 234)}
+RIM = {DIRT: (82, 54, 32), STONE: (70, 70, 80), WOOD: (69, 48, 30), METAL: (56, 64, 80)}
+HIGHLIGHT = {DIRT: (162, 118, 80), STONE: (150, 150, 160), WOOD: (176, 148, 111), METAL: (206, 218, 234)}
 
 GRASS_LIGHT, GRASS_MID, GRASS_DARK = (128, 196, 72), (82, 152, 52), (48, 104, 40)
 MOSS_LIGHT, MOSS_MID, MOSS_DARK = (118, 156, 80), (84, 124, 60), (58, 92, 46)
@@ -206,6 +206,26 @@ def _base_texture(tile, variant) -> pygame.Surface:
             x, y = rng.randrange(4, TILE - 12), rng.randrange(4, TILE - 8)
             pygame.draw.line(surf, (88, 88, 96), (x, y), (x + rng.randint(6, 10), y + rng.randint(-6, 6)), 2)
         pygame.draw.rect(surf, (90, 90, 98), surf.get_rect(), 1)
+    elif tile == WOOD:  # two planks, each with grain, a nail at both ends and sometimes a knot
+        height = TILE // 2
+        for top in (0, height):
+            shade = rng.randint(-8, 8)
+            surf.fill([c + shade for c in TILE_TYPES[WOOD].color], (0, top, TILE, height))
+            pygame.draw.line(surf, (165, 137, 102), (0, top), (TILE - 1, top))
+            for y in (top + 4, top + 8, top + 11):  # grain
+                x = rng.randrange(0, 10)
+                while x < TILE:
+                    length = rng.randint(6, 14)
+                    pygame.draw.line(surf, (118, 91, 63), (x, y), (min(x + length, TILE - 1), y))
+                    x += length + rng.randint(3, 8)
+            if rng.random() < 0.4:
+                x = rng.randrange(9, TILE - 9)
+                pygame.draw.ellipse(surf, (90, 66, 44), (x - 4, top + 5, 8, 6))
+                pygame.draw.ellipse(surf, (123, 95, 67), (x - 2, top + 7, 4, 2))
+            for x in (3, TILE - 5):
+                surf.fill((66, 51, 39), (x, top + 7, 2, 2))
+            pygame.draw.line(surf, (79, 57, 38), (0, top + height - 1), (TILE - 1, top + height - 1))
+        pygame.draw.line(surf, (79, 57, 38), (TILE - 1, 0), (TILE - 1, TILE - 1))
     else:  # metal: bevelled steel plate with rivets, so it's obviously unbreakable
         surf.fill((122, 138, 158))
         pygame.draw.line(surf, (196, 210, 228), (0, 0), (TILE - 1, 0), 2)

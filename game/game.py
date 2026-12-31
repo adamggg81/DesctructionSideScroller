@@ -15,7 +15,7 @@ from .music import Music
 from .sfx import Sfx
 from .enemies.cannon import MUZZLE
 from .enemies import Arrow, Bat, Cannon, Corpse, Enemy, Explosive, Frog, Miner, Mole, Pickaxe, Skeleton, ThrownDynamite, Zombie
-from .level import DIRT, EMPTY, STONE, TILE_TYPES, TNT, Level
+from .level import DIRT, EMPTY, STONE, TILE_TYPES, TNT, WOOD, Level
 from .player import DIRECTIONS, Player
 from .settings import (
     BAT_ROOM_CHANCE, BOULDER_DAMAGE, BOULDER_DAMAGE_SPEED, BOULDER_ENEMY_COOLDOWN, BOULDER_KNOCKBACK,
@@ -260,7 +260,7 @@ class Game:
                 row += 1
 
     def spawn_moles(self) -> list[Mole]:
-        """Seal moles inside large blocks of dirt and stone, clearing just the cell each starts in.
+        """Seal moles inside large blocks of dirt, stone and wood, clearing just the cell each starts in.
         They start clear of lava too, buried or not."""
         level, r = self.level, MOLE_ROCK_RADIUS
         rng = random.Random(level.seed + 3)  # its own stream, so other enemies don't shift
@@ -275,7 +275,7 @@ class Game:
             if (max(abs(col - start[0]), abs(row - start[1])) > MOLE_SAFE_RADIUS
                     and all(max(abs(col - c), abs(row - w)) > MOLE_SPACING for c, w in cells)
                     and all(max(abs(col - c), abs(row - w)) > MOLE_LAVA_SPACING for c, w in level.lava_tiles)
-                    and all(level.get(c, w) in (DIRT, STONE)
+                    and all(level.get(c, w) in (DIRT, STONE, WOOD)
                             for w in range(row - r, row + r + 1) for c in range(col - r, col + r + 1))):
                 cells.append((col, row))
         for cell in cells:

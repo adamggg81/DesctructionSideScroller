@@ -55,6 +55,10 @@ MAX_DT = 1 / 30  # clamp frame time so a hitch can't push anything through a til
 # Level size in tiles, whatever the screen size
 LEVEL_COLS = 240
 LEVEL_ROWS = 68
+# Percent of a random level's breakable tiles (dirt and stone) that are wood instead, in clumps. 0 is none
+WOOD_PERCENT = 8
+WOOD_CLUMP_WIDTH = (3, 8)   # tiles: smallest and largest clump
+WOOD_CLUMP_HEIGHT = (2, 4)
 # One cave room per this many tiles, so a smaller level gets fewer rooms rather than cramped ones
 ROOM_SPACING_W = 30
 ROOM_SPACING_H = 17
@@ -198,6 +202,7 @@ MOLE_HITBOX = 26             # px, square: what touches you and what your sword 
 MOLE_SPEED = 80.0            # px/s through open tunnel
 MOLE_DIG_TIME_DIRT = 0.35    # s to dig out one dirt tile, before it moves in
 MOLE_DIG_TIME_STONE = 0.9    # same for stone. It can't dig metal or TNT
+MOLE_DIG_TIME_WOOD = 0.6     # same for wood
 MOLE_TURN_CHANCE = 0.25      # chance at each tile that a wandering mole turns instead of going straight on
 MOLE_BORED_TIME = 3.0        # s awake without digging anything before a wandering mole sets off for fresh rock,
                              # through open caves if need be
