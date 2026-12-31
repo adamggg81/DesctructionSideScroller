@@ -33,6 +33,7 @@ To start in a particular random level, pass the seed shown on the HUD: `.venv\Sc
 - **1-9**: load a test level; **0**: back to random levels (see Test levels below)
 - **PageUp / PageDown**: raise / lower the difficulty and start a new level with it, for debugging (see Difficulty below)
 - **B**: drop a boulder in front of you, for debugging (see Boulders below)
+- **F**: set fire to the wood right next to you, for debugging (see Wood and fire below). It aims like the sword: ahead, or up or down with **W** or **S** held
 - **Esc**: quit
 
 ### Gamepad
@@ -52,7 +53,7 @@ Change the buttons with `GAMEPAD_BUTTONS` in `game/settings.py`. Muting, the gri
 
 Small hand-made levels for playtesting specific situations, defined as ASCII maps in `game/test_levels.py`. Load one with the number keys in game (**0** goes back to random levels, **R** restarts the current one), or start in one with `.venv\Scripts\python main.py --test 2` (or `--test snag_tiles`; `--help` lists them). The newest is first. The number keys only go up to 9, so load the later ones by name.
 
-1. `wood`: wood beside dirt, stone and metal: a hut, a bridge over water, a beam, a wall with TNT against it, and a mole that can dig through it.
+1. `wood`: wood beside dirt, stone and metal: a hut, a bridge over water, a beam, a wall with TNT against it, a mole that can dig through it, and a big block to burn with **F**.
 2. `miner`: miners behind a 1-tile obstacle, down a pit, on a shelf overhead, under a ceiling too low for pickaxes, by TNT and a wall, and with a zombie and a skeleton.
 3. `cannon`: a cannon on a perch over open floor, one on the floor among steps with a zombie beside it, one with a skeleton shooting it in the back, and one under a low ceiling.
 4. `boulder`: a boulder at rest to push into a hole, and one rolling at you through two zombies and into a 1-wide hole. Farther on are steps, spikes, TNT, a pool and a metal hole to try more on: **B** drops one.
@@ -202,10 +203,13 @@ Difficulty is a whole number starting at 1, with no upper limit. Set the one the
 - Each strike destroys exactly one tile. Metal tiles (steel plates with rivets) can't be destroyed.
 - All tuning values are in `game/settings.py`.
 
-## Wood
+## Wood and fire
 
-- Wood breaks just like dirt and stone, for the sword, blasts, arrows and moles (`MOLE_DIG_TIME_WOOD`). It doesn't burn yet: that's planned.
+- Wood breaks just like dirt and stone, for the sword, blasts, arrows and moles (`MOLE_DIG_TIME_WOOD`).
 - In random levels it replaces 8% of the dirt and stone (`WOOD_PERCENT`), in clumps (`WOOD_CLUMP_WIDTH`, `WOOD_CLUMP_HEIGHT`). It never changes the shape of the caves, and never starts right beside lava. Nothing grows on it.
+- Wood is the only thing that burns. Only **F** starts a fire for now. Nothing puts one out, and it doesn't hurt anyone.
+- A burning tile chars for 4s (`FIRE_BURN_TIME`), then breaks. Cracks glow in it for the last second (`FIRE_WARNING_TIME`), so you can tell when a floor is about to go. These tiles don't count toward "Tiles destroyed".
+- Every 0.5s (`FIRE_SPREAD_INTERVAL`) it may light each wood tile touching it, most likely the one above and least likely the one below (`FIRE_SPREAD_CHANCE_UP`, `_SIDE`, `_DOWN`). A fire never spreads more than 8 tiles from where it started (`FIRE_HEAT`), counted in steps up, down, left or right.
 
 ## Tile looks
 

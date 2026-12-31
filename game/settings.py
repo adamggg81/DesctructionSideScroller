@@ -346,6 +346,15 @@ LAVA_BURN_MIN = 0.9             # lava hurts if any one 8px cell of it touching 
 LAVA_STONE_MIN = 0.25           # how full both must be to make stone where lava meets water. Less than that just
                                 # fizzles away, so a trickle doesn't turn into whole tiles
 
+# ---------------------------------------------------------------------- fire
+FIRE_BURN_TIME = 4.0            # s a tile burns before it breaks
+FIRE_WARNING_TIME = 1.0         # s before it breaks that glowing cracks show
+FIRE_HEAT = 8                   # tiles: the farthest a fire can spread from where it started
+FIRE_SPREAD_INTERVAL = 0.5      # s between a burning tile's chances to light the tiles touching it
+FIRE_SPREAD_CHANCE_UP = 0.3     # chance each time (0-1) to light the tile above, if it's flammable
+FIRE_SPREAD_CHANCE_SIDE = 0.18  # same for the tile on each side
+FIRE_SPREAD_CHANCE_DOWN = 0.1   # same for the tile below
+
 # ---------------------------------------------------------------------- ladders
 LADDER_START_COUNT = 5       # ladders in the inventory at the start of each level
 LADDER_HEIGHT = 8            # tiles, from the player's head row up (shorter if it meets terrain)

@@ -9,6 +9,7 @@ from .boulder import ROCK, Boulder
 from .camera import Camera
 from .effects import Effects
 from .exit_door import ExitDoor
+from .fire import ASH_COLOR, Fire
 from .gamepad import Gamepad
 from .ladder import Ladder
 from .music import Music
@@ -79,6 +80,7 @@ class Game:
         self.camera = Camera(self.level.pixel_width, self.level.pixel_height)
         self.camera.snap_to(self.player.rect)
         self.effects = Effects()
+        self.fire = Fire(self.level)
         self.strike_cooldown = 0.0
         self.croak_cooldown = 0.0  # > 0 while every frog keeps quiet
         self.tiles_destroyed = 0
@@ -339,6 +341,8 @@ class Game:
                     continue
                 elif event.key == pygame.K_b:
                     self.drop_boulder()
+                elif event.key == pygame.K_f:
+                    self.light_fire()
                 elif event.key in EXIT_KEYS:
                     self.try_exit()
                 elif event.key in JUMP_KEYS:
@@ -367,6 +371,28 @@ class Game:
             ahead += 1
         if ahead and BOULDER_SPEED_X and not player.dead:
             self.boulders.append(Boulder(col + ahead * player.facing, row, player.facing * BOULDER_SPEED_X))
+
+    def light_fire(self):
+        """Debug: set fire to a tile right next to the player, aimed like a strike: ahead, or up or
+        down with W or S held. Of the two tiles ahead, the first that can catch."""
+        if self.player.dead:
+            return
+        for cell in self.player.strike_targets(self.aim(*self.held_up_down())):
+            if self.fire.ignite(*cell):
+                break
+
+    def held_up_down(self) -> tuple[bool, bool]:
+        keys, pad = pygame.key.get_pressed(), self.gamepad.held
+        return (keys[pygame.K_w] or keys[pygame.K_UP] or "up" in pad,
+                keys[pygame.K_s] or keys[pygame.K_DOWN] or "down" in pad)
+
+    def aim(self, up: bool, down: bool) -> str:
+        """The direction a strike goes."""
+        if up:
+            return "up"
+        if down:
+            return "down"
+        return "right" if self.player.facing > 0 else "left"
 
     def handle_gamepad(self):
         """Gamepad button presses. Held ones (move, crouch, strike) are read in update()."""
@@ -398,8 +424,7 @@ class Game:
         pad = self.gamepad.held
         left = keys[pygame.K_a] or keys[pygame.K_LEFT] or "left" in pad
         right = keys[pygame.K_d] or keys[pygame.K_RIGHT] or "right" in pad
-        up = keys[pygame.K_w] or keys[pygame.K_UP] or "up" in pad
-        down = keys[pygame.K_s] or keys[pygame.K_DOWN] or "down" in pad
+        up, down = self.held_up_down()
         move = right - left
         crouch = keys[pygame.K_LSHIFT] or keys[pygame.K_RSHIFT] or "crouch" in pad
         climb = down - up
@@ -457,15 +482,10 @@ class Game:
         self.strike_cooldown -= dt
         wants_strike = keys[pygame.K_j] or pygame.mouse.get_pressed()[0] or "strike" in pad
         if wants_strike and self.strike_cooldown <= 0 and not self.player.dead:
-            if up:
-                direction = "up"
-            elif down:
-                direction = "down"
-            else:
-                direction = "right" if self.player.facing > 0 else "left"
-            self.strike(direction)
+            self.strike(self.aim(up, down))
             self.strike_cooldown = STRIKE_COOLDOWN
 
+        self.update_fire(dt)
         self.remove_defeated()
         for liquid in self.level.liquids:
             liquid.update(dt)
@@ -877,14 +897,19 @@ class Game:
         else:
             self.sfx.play(name, pygame.Vector2(where), pygame.Vector2(self.player.rect.center), self.camera.pos.x)
 
-    def break_tile(self, col: int, row: int, debris: int = 12, count: bool = True) -> bool:
+    def update_fire(self, dt: float):
+        for cell in self.fire.update(dt):
+            self.break_tile(*cell, debris=8, count=False, color=ASH_COLOR)
+
+    def break_tile(self, col: int, row: int, debris: int = 12, count: bool = True, color: tuple | None = None) -> bool:
         """Destroy a tile, throwing `debris` bits. Returns False, changing nothing, if there's no
-        destructible tile there. `count=False` leaves it out of the "Tiles destroyed" total."""
+        destructible tile there. `count=False` leaves it out of the "Tiles destroyed" total.
+        `color` is the debris color, normally the tile's own."""
         tile = self.level.get(col, row)
         if tile not in TILE_TYPES or not TILE_TYPES[tile].destructible:
             return False
         self.level.set(col, row, EMPTY)
-        self.effects.debris(pygame.Vector2(self.level.cell_rect(col, row).center), TILE_TYPES[tile].color, debris)
+        self.effects.debris(pygame.Vector2(self.level.cell_rect(col, row).center), color or TILE_TYPES[tile].color, debris)
         if count:
             self.tiles_destroyed += 1
         return True
@@ -977,6 +1002,7 @@ class Game:
         offset = self.camera.offset
         self.screen.fill((0, 0, 0))
         self.level.draw(self.screen, offset, self.show_grid)
+        self.fire.draw(self.screen, offset)
         view = self.screen.get_rect().move(int(offset.x), int(offset.y)).inflate(TILE * 2, TILE * 2)
         self.exit_door.draw(self.screen, offset)
         for spike in self.spikes:
@@ -1062,7 +1088,7 @@ class Game:
         controls = [
             "A/D move   SPACE jump   SHIFT crouch/crawl   J/click: strike (hold W/S: up/down)   G grid   R new level",
             "Right-click: place ladder   hold W/S at a ladder: climb   SPACE: jump off   W/UP at door: exit",
-            f"1-{min(9, len(test_levels.LEVELS))}: test levels (R restarts one)   0: back to random levels   PgUp/PgDn: difficulty   B: drop a boulder   M mute",
+            f"1-{min(9, len(test_levels.LEVELS))}: test levels (R restarts one)   0: back to random levels   PgUp/PgDn: difficulty   B: drop a boulder   F: light wood   M mute",
         ]
         if self.gamepad.connected:  # SNES-style button names
             controls.append("Gamepad: B jump   Y strike   X ladder   L/R crouch   Up at door: exit   Select+Start: new level")
