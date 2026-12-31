@@ -208,7 +208,10 @@ Difficulty is a whole number starting at 1, with no upper limit. Set the one the
 
 - Wood breaks just like dirt and stone, for the sword, blasts, arrows and moles (`MOLE_DIG_TIME_WOOD`).
 - In random levels it replaces 8% of the dirt and stone (`WOOD_PERCENT`), in clumps (`WOOD_CLUMP_WIDTH`, `WOOD_CLUMP_HEIGHT`). It never changes the shape of the caves, and never starts right beside lava. Nothing grows on it.
-- Wood is the only thing that burns. Nothing puts a fire out yet, and it doesn't hurt anyone.
+- Wood is the only thing that burns. Nothing puts a fire out yet.
+- Standing on a burning tile, or touching one with your side or head, costs 1 heart (`FIRE_DAMAGE`). Tiles diagonal to you don't count, nor ones you only overlap by 8px or less (`FIRE_GRACE`). It hurts every kind of enemy too, at most once a second (`FIRE_ENEMY_COOLDOWN`), and none of them know to avoid it.
+- A tile takes 1s to catch (`FIRE_CATCH_TIME`), while its flames grow. Until they're full height it can't hurt anyone, so you have time to get off.
+- A burning tile lights any TNT touching it, once it has caught.
 - Lava lights any wood it touches, unless it's just a trickle (`FIRE_LAVA_MIN`).
 - Any blast (TNT, dynamite, exploding bodies and arrows) breaks the wood inside it, and has a 50% chance (`FIRE_BLAST_CHANCE`) to light each wood tile in the ring just outside. The ring's four corners are spared.
 - For debugging, **F** lights the wood next to you.

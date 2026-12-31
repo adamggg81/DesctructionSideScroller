@@ -51,6 +51,8 @@ class Mole(Enemy):
     CONTACT_DAMAGE = 1
     COLOR = FUR
 
+    FIRE_REACH = (TILE - MOLE_HITBOX) // 2 + 1  # it's smaller than its tunnel, so it never quite touches the walls
+
     def __init__(self, cell: tuple[int, int]):
         """Starts centered in `cell`, which should be open."""
         super().__init__(pygame.Vector2())

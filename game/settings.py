@@ -348,6 +348,7 @@ LAVA_STONE_MIN = 0.25           # how full both must be to make stone where lava
 
 # ---------------------------------------------------------------------- fire
 FIRE_BURN_TIME = 4.0            # s a tile burns before it breaks
+FIRE_CATCH_TIME = 1.0           # s a tile takes to catch: its flames grow, and it can't hurt anyone or light TNT yet
 FIRE_WARNING_TIME = 1.0         # s before it breaks that glowing cracks show
 FIRE_HEAT = 8                   # tiles: the farthest a fire can spread from where it started
 FIRE_SPREAD_INTERVAL = 0.5      # s between a burning tile's chances to light the tiles touching it
@@ -356,6 +357,11 @@ FIRE_SPREAD_CHANCE_SIDE = 0.18  # same for the tile on each side
 FIRE_SPREAD_CHANCE_DOWN = 0.1   # same for the tile below
 FIRE_LAVA_MIN = 0.25            # how full (0-1) an 8px cell of lava must be to light the tile it touches
 FIRE_BLAST_CHANCE = 0.5         # chance (0-1) for a blast to light each flammable tile just outside it
+FIRE_DAMAGE = 1                 # to the player or an enemy, per touch
+FIRE_GRACE = 8                  # px: a burning tile only counts as touching when more than this much of it lines up with
+                                # you (or an enemy or TNT), so clipping the edge of a nearly diagonal one is safe
+FIRE_KNOCK_UP = launch_speed(0.75)  # upward speed, rising 0.75 tiles, given to a player burned from below or above
+FIRE_ENEMY_COOLDOWN = 1.0       # s before fire can hurt the same enemy again (the player uses INVULNERABLE_TIME)
 
 # ---------------------------------------------------------------------- ladders
 LADDER_START_COUNT = 5       # ladders in the inventory at the start of each level

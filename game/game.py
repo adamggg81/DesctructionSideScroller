@@ -25,7 +25,7 @@ from .settings import (
     CANNON_HEADROOM, CANNON_MAX_BOULDERS, CANNON_PERCH_HEIGHT, CANNON_ROOM_CHANCE,
     CUT_METER_COLOR, CUT_METER_COST, CUT_METER_EMPTY_COLOR, CUT_METER_FLASH_TIME, CUT_METER_KILL_GAIN, CUT_METER_LOW,
     CUT_METER_LOW_COLOR, CUT_METER_MAX, DIFFICULTY,
-    EXIT_COLOR, FIRE_LAVA_MIN, FPS, FROG_CROAK_GAP, FROG_ROOM_CHANCE, FROG_WATER_ROOM_CHANCE, FROG_WATER_ROOM_RANGE, LADDER_START_COUNT,
+    EXIT_COLOR, FIRE_DAMAGE, FIRE_ENEMY_COOLDOWN, FIRE_KNOCK_UP, FIRE_LAVA_MIN, FPS, FROG_CROAK_GAP, FROG_ROOM_CHANCE, FROG_WATER_ROOM_CHANCE, FROG_WATER_ROOM_RANGE, LADDER_START_COUNT,
     LAVA_DAMAGE, LAVA_ENEMY_COOLDOWN, LAVA_KNOCK_UP, LAVA_PLAYER_OPACITY, LAVA_PLAYER_OUTLINE, MAX_DIFFICULTY, MAX_DT,
     MINER_ROOM_CHANCE,
     MOLE_LAVA_SPACING, MOLE_ROCK_RADIUS, MOLE_SAFE_RADIUS, MOLE_SPACING, MOLES, PLAYER_MAX_HEALTH,
@@ -468,6 +468,7 @@ class Game:
         self.check_enemy_contact()
         self.update_spikes(dt)
         self.burn_in_lava()
+        self.burn_in_fire()
         self.roll_boulders(dt)
         self.update_blocks(dt)
         self.update_arrows(dt)
@@ -573,6 +574,27 @@ class Game:
             self.tnt_lava_turn = (self.tnt_lava_turn + 1) % TNT_LAVA_STAGGER_FRAMES
         for block in blocks:
             if not block.lit and self.in_deep_lava(block.rect) and block.ignite():
+                self.play_sound("fuse", block.rect.center)  # no shake: it may be far away
+
+    def burn_in_fire(self):
+        """Hurt anyone touching a burning tile, and light TNT next to one."""
+        player = self.player
+        cell = None if player.dead or player.invulnerable > 0 else self.fire.touching(player.rect)
+        if cell:
+            tile = self.level.cell_rect(*cell)
+            if player.rect.right <= tile.left or player.rect.left >= tile.right:  # beside them: thrown back from it
+                burned = player.hurt(FIRE_DAMAGE, tile.centerx)
+            else:  # under or over them: a hop that keeps their sideways speed
+                going = 1 if player.vel.x >= 0 else -1
+                burned = player.hurt(FIRE_DAMAGE, player.rect.centerx - going, (abs(player.vel.x), -FIRE_KNOCK_UP))
+            if burned:
+                self.camera.add_shake(5)
+        for enemy in self.enemies:
+            if enemy.alive and enemy.fire_cooldown <= 0 and self.fire.touching(enemy.rect, enemy.FIRE_REACH):
+                enemy.take_damage(FIRE_DAMAGE)
+                enemy.fire_cooldown = FIRE_ENEMY_COOLDOWN
+        for block in self.tnts:
+            if not block.lit and self.fire.touching(block.rect) and block.ignite():
                 self.play_sound("fuse", block.rect.center)  # no shake: it may be far away
 
     def in_deep_lava(self, block: pygame.Rect) -> bool:

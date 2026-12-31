@@ -15,8 +15,8 @@ import random
 import pygame
 
 from .settings import (
-    FIRE_BLAST_CHANCE, FIRE_BURN_TIME, FIRE_HEAT, FIRE_SPREAD_CHANCE_DOWN, FIRE_SPREAD_CHANCE_SIDE, FIRE_SPREAD_CHANCE_UP,
-    FIRE_SPREAD_INTERVAL, FIRE_WARNING_TIME, TILE,
+    FIRE_BLAST_CHANCE, FIRE_BURN_TIME, FIRE_CATCH_TIME, FIRE_GRACE, FIRE_HEAT, FIRE_SPREAD_CHANCE_DOWN,
+    FIRE_SPREAD_CHANCE_SIDE, FIRE_SPREAD_CHANCE_UP, FIRE_SPREAD_INTERVAL, FIRE_WARNING_TIME, TILE,
 )
 from .tiles import TILE_TYPES
 
@@ -32,8 +32,7 @@ FLAME_RISE = 14              # px that flames reach above a tile with open space
 FLAME_FRAMES = 12            # frames in the loop
 FLAME_FPS = 14
 FLAME_VARIANTS = 3
-FLAME_SIZES = 4              # flames grow through these as a tile catches
-CATCH_TIME = 0.6             # s until they're full size
+FLAME_SIZES = 4              # flames grow through these over FIRE_CATCH_TIME. At the last, the tile burns what touches it
 DYING_SIZE = 1               # they sink back to this size for the last FIRE_WARNING_TIME, baring the cracks
 
 
@@ -70,6 +69,20 @@ class Fire:
             for dc, dr in ((along, -r - 1), (along, r + 1), (-r - 1, along), (r + 1, along)):
                 if random.random() < FIRE_BLAST_CHANCE:
                     self.ignite(col + dc, row + dr)
+
+    def touching(self, rect: pygame.Rect, reach: int = 1) -> tuple[int, int] | None:
+        """A burning tile within `reach` px of any side of `rect` (1 is touching), or None. Ones diagonal to it don't
+        count, nor ones it only overlaps by FIRE_GRACE px, nor ones still catching (FIRE_CATCH_TIME)."""
+        if not self.burning:
+            return None
+        trim_x, trim_y = (min(FIRE_GRACE, (size - 1) // 2) for size in rect.size)  # always leaves some of a small body
+        for near in (rect.inflate(-2 * trim_x, 2 * reach), rect.inflate(2 * reach, -2 * trim_y)):  # above and below, then left and right
+            for row in range(near.top // TILE, (near.bottom - 1) // TILE + 1):
+                for col in range(near.left // TILE, (near.right - 1) // TILE + 1):
+                    tile = self.burning.get((col, row))
+                    if tile and tile.age >= FIRE_CATCH_TIME and self.flammable(col, row):
+                        return col, row
+        return None
 
     def update(self, dt: float) -> list[tuple[int, int]]:
         """Burn and spread. Returns the tiles that burned out, for the caller to break."""
@@ -108,7 +121,9 @@ class Fire:
                 surface.blit(art["cracks"][tile.variant], pos)
         for (col, row), tile, (x, y) in seen:  # after all the charring, as flames reach into the cell above
             frame = (int(tile.age * FLAME_FPS) + tile.phase) % FLAME_FRAMES
-            size = min(FLAME_SIZES - 1, int(tile.age / CATCH_TIME * FLAME_SIZES))
+            size = FLAME_SIZES - 1
+            if tile.age < FIRE_CATCH_TIME:
+                size = int(tile.age / FIRE_CATCH_TIME * size)
             if FIRE_BURN_TIME - tile.age < FIRE_WARNING_TIME:
                 size = min(size, DYING_SIZE)
             flames = art["flames"][tile.variant][size][frame]
