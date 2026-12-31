@@ -196,6 +196,7 @@ Difficulty is a whole number starting at 1, with no upper limit. Set the one the
 - When one blast hits several enemies, only the nearest one makes the hit sound, so it doesn't stack into a roar.
 - Frogs croak when they hop after you, but not on their small idle hops. All frogs share a 0.3s pause between croaks (`FROG_CROAK_GAP`), so a crowd doesn't get noisy.
 - Explosions, arrows, frogs, enemy hits and lit TNT are panned left/right by where they are on screen and get quieter with distance from you, going silent beyond `SFX_HEARING_RANGE`.
+- Burning wood crackles: one loop that gets louder the more tiles are burning and the closer they are, up to 8 right beside you (`FIRE_SOUND_TILES`), and is panned toward them.
 - **M** mutes only the music; sound effects always play. Tuning: `SFX_VOLUME`, `SFX_HEARING_RANGE` in `game/settings.py`. Per-effect loudness is the `EFFECTS` table in `game/sfx.py`.
 
 ## Grid rules

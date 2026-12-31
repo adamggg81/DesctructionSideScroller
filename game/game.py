@@ -420,6 +420,8 @@ class Game:
             self.won = True
 
     def update(self, dt: float):
+        self.sfx.update_crackle(dt, [] if self.won else self.fire.sounds(), pygame.Vector2(self.player.rect.center),
+                                self.camera.pos.x)
         if self.won:
             return
         keys = pygame.key.get_pressed()

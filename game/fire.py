@@ -99,6 +99,11 @@ class Fire:
         self.burning[cell] = Burning(heat, burnt)
         return True
 
+    def sounds(self) -> list[tuple[pygame.Vector2, float]]:
+        """Where each burning tile is, and how strongly it crackles: more as it catches."""
+        return [(pygame.Vector2((col + 0.5) * TILE, (row + 0.5) * TILE), min(1.0, tile.age / max(FIRE_CATCH_TIME, 0.01)))
+                for (col, row), tile in self.burning.items()]
+
     def dousing(self, cell: tuple[int, int]) -> list[int]:
         """The cells of moving water against a tile, if there's enough on any one side to put it out."""
         water = self.level.water

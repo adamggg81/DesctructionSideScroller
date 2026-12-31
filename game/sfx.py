@@ -5,6 +5,8 @@ oscillators, so the whole set renders in well under a second and needs no files.
 gets a few slightly different variants, picked at random, so repeats don't sound
 machine-gunned. Effects with a position are panned left/right by where they are on screen
 and get quieter with distance from the player.
+
+Fire is the exception: one crackling loop, whose volume follows how much is burning nearby.
 """
 
 import io
@@ -15,11 +17,14 @@ from array import array
 
 import pygame
 
-from .settings import SCREEN_WIDTH, SFX_HEARING_RANGE, SFX_VOLUME
+from .settings import FIRE_SOUND_TILES, SCREEN_WIDTH, SFX_HEARING_RANGE, SFX_VOLUME
 
 RATE = 22050
 VARIANTS = 3
 CHANNELS = 16                   # mixer channels, so overlapping blasts don't cut each other off
+CRACKLE_CHANNEL = 0             # kept free for the fire loop
+CRACKLE_LOUDNESS = 1         # balances it against the EFFECTS
+CRACKLE_FADE = 0.25             # s it takes to follow a change in the fire, so it never starts or stops with a click
 
 
 # ================================================================ building blocks
@@ -251,6 +256,33 @@ def throw(rng: random.Random) -> list[float]:
     return [s * math.sin(math.pi * i / n) ** 1.5 for i, s in enumerate(whoosh)]
 
 
+def crackle(rng: random.Random) -> list[float]:
+    """Burning wood, as a seamless loop: a low, wavering roar under scattered snaps, with the odd
+    loud pop. The end is blended into the start, and snaps near the end wrap round to it."""
+    n, blend = int(6.0 * RATE), int(0.4 * RATE)
+    roar = _lowpass(_lowpass(_noise(n + blend, rng), lambda i: 420), lambda i: 420)
+    for i in range(blend):  # equal-power, as the two ends are unrelated noise
+        t = i / blend * math.pi / 2
+        roar[i] = roar[i] * math.sin(t) + roar[n + i] * math.cos(t)
+    turn = 2 * math.pi / n  # the wavering repeats a whole number of times per loop
+    out = [0.55 * roar[i] * (1 + 0.3 * math.sin(5 * turn * i) + 0.2 * math.sin(13 * turn * i)) for i in range(n)]
+
+    def snap(at: int, size: float, seconds: float, hz: float):
+        length = int(seconds * RATE)
+        burst = _bandpass(_noise(length, rng), lambda i: hz, q=1.5)
+        for i, s in enumerate(burst):
+            out[(at + i) % n] += size * s * (1 - i / length) ** 3
+
+    for _ in range(26):  # snaps come in little flurries
+        at = rng.randrange(n)
+        for _ in range(rng.randint(1, 6)):
+            snap(at, rng.uniform(0.12, 0.5), rng.uniform(0.004, 0.014), rng.uniform(1500, 3400))
+            at += int(rng.uniform(0.01, 0.09) * RATE)
+    for _ in range(6):  # pops
+        snap(rng.randrange(n), rng.uniform(0.7, 1.0), rng.uniform(0.025, 0.045), rng.uniform(700, 1300))
+    return out
+
+
 # (builder, loudness): loudness balances the effects against each other
 EFFECTS = {
     "strike": (strike, 0.45),
@@ -290,6 +322,9 @@ class Sfx:
         if not self.enabled:
             return
         pygame.mixer.set_num_channels(max(CHANNELS, pygame.mixer.get_num_channels()))
+        pygame.mixer.set_reserved(CRACKLE_CHANNEL + 1)  # Sound.play() never picks it
+        self.crackle = _to_sound(crackle(random.Random(11)), CRACKLE_LOUDNESS)
+        self.crackle_volume, self.crackle_pan = 0.0, 0.5
         rng = random.Random(7)
         for name, (build, gain) in EFFECTS.items():
             self.sounds[name] = [_to_sound(build(rng), gain) for _ in range(VARIANTS)]
@@ -309,6 +344,41 @@ class Sfx:
             pan = min(1.0, max(0.0, (where.x - camera_x) / SCREEN_WIDTH))
         channel = random.choice(self.sounds[name]).play()
         if channel is not None:
-            # equal-power pan: centre is not quieter than the sides
-            channel.set_volume(volume * math.cos(pan * math.pi / 2) * 1.41,
-                               volume * math.sin(pan * math.pi / 2) * 1.41)
+            self._set_volume(channel, volume, pan)
+
+    @staticmethod
+    def _set_volume(channel: pygame.mixer.Channel, volume: float, pan: float):
+        # equal-power pan: centre is not quieter than the sides
+        channel.set_volume(volume * math.cos(pan * math.pi / 2) * 1.41,
+                           volume * math.sin(pan * math.pi / 2) * 1.41)
+
+    def update_crackle(self, dt: float, fires: list[tuple[pygame.Vector2, float]], listener: pygame.Vector2,
+                       camera_x: float):
+        """Fade the fire loop toward what's burning. `fires` is (world position, strength 0-1) for each
+        burning tile; the sound is panned to where most of what you hear is."""
+        if not self.enabled:
+            return
+        heard = across = 0.0
+        for where, strength in fires:
+            distance = where.distance_to(listener) / SFX_HEARING_RANGE
+            if distance < 1:
+                loudness = strength * (1 - distance) ** 3
+                heard += loudness
+                across += loudness * min(1.0, max(0.0, (where.x - camera_x) / SCREEN_WIDTH))
+        # The square root makes even one tile audible, and each one more matter less
+        target = SFX_VOLUME * min(1.0, math.sqrt(heard / FIRE_SOUND_TILES))
+        step = min(1.0, dt / CRACKLE_FADE)
+        channel = pygame.mixer.Channel(CRACKLE_CHANNEL)
+        playing = channel.get_busy()
+        if heard:
+            pan = across / heard
+            self.crackle_pan = self.crackle_pan + (pan - self.crackle_pan) * step if playing else pan
+        self.crackle_volume += (target - self.crackle_volume) * step
+        if self.crackle_volume < 0.004 and not target:
+            self.crackle_volume = 0.0
+            if playing:
+                channel.stop()
+            return
+        if not playing:
+            channel.play(self.crackle, loops=-1, fade_ms=60)
+        self._set_volume(channel, self.crackle_volume, self.crackle_pan)
