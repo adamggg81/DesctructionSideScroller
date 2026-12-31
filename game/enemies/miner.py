@@ -71,7 +71,7 @@ class Miner(Zombie):
                 return
             self.jump_dir = 0
 
-        self.fleeing = self.flee_direction()
+        self.fleeing = self.flee_direction(level)
         if self.fleeing:
             self.flee(dt, level)
         elif self.windup > 0:
@@ -119,19 +119,33 @@ class Miner(Zombie):
         return [e.blast.inflate(TILE, TILE) for e in self.explosives
                 if e.source is mine or e.flashes >= MINER_NOTICE_FLASH]
 
-    def flee_direction(self) -> int:
+    def flee_direction(self, level) -> int:
         """-1 or 1 to back away from a blast, or to let another miner that's backing into it get away. Otherwise 0."""
         zones = [zone for zone in self.blasts() if zone.colliderect(self.rect)]
         if zones:
             left = self.rect.right - min(zone.left for zone in zones)
             right = max(zone.right for zone in zones) - self.rect.left
-            return -1 if left < right else 1
+            if self.fleeing:
+                way = self.fleeing  # sticks with it, or it would turn back as soon as it left a wall
+            elif left == right:
+                way = -self.facing  # right on top of it, as when its own dynamite bounced straight back off a wall
+            else:
+                way = -1 if left < right else 1
+            # Backed up to a wall, it runs the other way, unless it's only in the half tile of extra room
+            caught = any(zone.inflate(-TILE, -TILE).colliderect(self.rect) for zone in zones)
+            if caught and self.walled_in(level, way) and not self.walled_in(level, -way):
+                return -way
+            return way
         for other in self.miners:
             if (other is not self and other.alive and other.fleeing
                     and other.rect.move(other.fleeing * TOUCH_LOOK, 0).colliderect(self.rect)
                     and not self.blast_ahead(other.fleeing, BLAST_LOOK)):
                 return other.fleeing
         return 0
+
+    def walled_in(self, level, direction: int) -> bool:
+        """Up against terrain on that side that it can't jump over."""
+        return bool(level.solid_rects(self.rect.move(direction, 0))) and not self.obstacle_ahead(level, direction)
 
     def flee(self, dt: float, level):
         self.windup = 0.0  # drops what it was about to throw
