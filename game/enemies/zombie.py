@@ -27,6 +27,7 @@ class Zombie(Enemy):
         super().__init__(pos)
         self.memory = 0.0                      # > 0 while chasing
         self.facing = random.choice((-1, 1))
+        self.bridge: pygame.Rect | None = None  # one it guards: while idle, it turns back at the ends
         self.wander_timer = random.uniform(1, 3)
         self.wandering = False
         self.anim = random.uniform(0, 10)
@@ -66,6 +67,12 @@ class Zombie(Enemy):
                 self.facing = -self.facing
         if self.hit_wall:
             self.facing = -self.facing
+        if self.bridge:  # only within a tile of it: if a chase led it farther off, it wanders as usual
+            x, (left, right) = self.rect.centerx, (self.bridge.left, self.bridge.right)
+            if left - TILE < x < left + TILE // 2:
+                self.facing = 1
+            elif right - TILE // 2 < x < right + TILE:
+                self.facing = -1
         if self.wandering and self.ledge_ahead(level, self.facing):
             if self.hit_wall or self.ledge_ahead(level, -self.facing):
                 self.wandering = False  # no room to walk either way: stand still for now

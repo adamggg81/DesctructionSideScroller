@@ -7,7 +7,8 @@ import pygame
 
 from .liquid import LAVA, WATER, Liquid, contacts
 from .settings import (
-    DIFFICULTY, GRASS_CHANCE, LAVA_POCKET_DEPTH, LAVA_POCKET_ROCK, LAVA_POCKET_WIDTH, LAVA_POCKETS_MAX,
+    CHASM_BRIDGE, CHASM_DEPTH, CHASM_LAVA_DIFFICULTY, CHASM_LIQUID_DEPTH, CHASM_POOL_SPACING, CHASM_SAFE_RADIUS,
+    CHASM_SPACING, CHASM_WIDTH, CHASMS, DIFFICULTY, GRASS_CHANCE, LAVA_POCKET_DEPTH, LAVA_POCKET_ROCK, LAVA_POCKET_WIDTH, LAVA_POCKETS_MAX,
     LAVA_POCKETS_MIN, LAVA_POOL_DEPTH,
     LAVA_POOL_SPACING, LAVA_POOL_WIDTH, LAVA_POOLS, LAVA_SAFE_RADIUS, LAVA_STONE_MIN,
     LEVEL_COLS, LEVEL_ROOMS_H, LEVEL_ROOMS_W, LEVEL_ROWS, MOSS_CHANCE, ORE_VEINS,
@@ -66,6 +67,7 @@ class Level:
         level.ceiling_spikes = layout.ceiling_spikes
         level.tnt_cells = layout.tnt_cells
         level.boulder_spawns = layout.boulders
+        level.chasms = []
         level.enemy_spawns = layout.enemies
         level.mole_tunnels = set()
         level.rooms, level.links, level.stair_steps = [], [], set()
@@ -286,11 +288,13 @@ class Level:
         start, pools = (spawn_col, floor), []
         self.water_tiles = self._carve_pools(random.Random(self.seed ^ 0xF100D), start, pools, WATER_POOLS,
                                              WATER_POOL_WIDTH, WATER_POOL_DEPTH, WATER_POOL_SPACING, WATER_SAFE_RADIUS)
+        chasm_lava = self._carve_chasms(random.Random(self.seed ^ 0xC4A5), start, pools)
         self.lava_tiles = self._carve_pools(random.Random(self.seed ^ 0x1A7A), start, pools,
                                             round(LAVA_POOLS.at(self.difficulty)),
                                             LAVA_POOL_WIDTH, LAVA_POOL_DEPTH, LAVA_POOL_SPACING, LAVA_SAFE_RADIUS,
                                             prefer_deep=True)
         self.lava_tiles += self._bury_lava(random.Random(self.seed ^ 0xB0B1), start, pools)
+        self.lava_tiles += chasm_lava
         self._place_wood(random.Random(self.seed ^ 0x300D))
 
     def _decorate(self, rng: random.Random, veins: int = ORE_VEINS):
@@ -415,6 +419,75 @@ class Level:
                     self._carve(c, r)
                     tiles.append((c, r))
         return tiles
+
+    def _carve_chasms(self, rng, start, pools: list[pygame.Rect]) -> list[tuple[int, int]]:
+        """Dig chasms into the cave floors and lay a wooden bridge across each, level with the ground at
+        both ends. The floor between may be a tile higher or lower. The walls and bottom are solid rock.
+        Never on a staircase, near the player's start or at the exit.
+
+        Spikes, water and lava take turns at the bottom. `pools` are those dug so far, in tiles, to keep
+        CHASM_POOL_SPACING from; the chasms are added to it. Sets self.chasms, their rects in tiles with the
+        bridge, and adds to spike_pits and water_tiles.
+
+        Returns the tiles to fill with lava.
+        """
+        start_col, start_floor = start
+        door = pygame.Rect(*self.exit_cell, EXIT_W, EXIT_H + 1).inflate(4, 4)
+        rock, pits, water = (DIRT, STONE), set(self.spike_pits), list(pools)
+
+        def fits(area):
+            floor, cols = area.top, range(area.left - 1, area.right + 1)
+            if (max(abs(area.centerx - start_col) - area.width // 2, abs(floor - start_floor)) <= CHASM_SAFE_RADIUS
+                    or area.colliderect(door)
+                    or area.inflate(CHASM_POOL_SPACING * 2, CHASM_POOL_SPACING * 2).collidelist(water) != -1
+                    or area.inflate(CHASM_SPACING * 2, CHASM_SPACING * 2).collidelist(self.chasms) != -1):
+                return False
+            for col in cols:
+                if any((col, floor + k) in self.stair_steps or (col, floor + k) in pits for k in (-1, 0, 1)):
+                    return False
+                if any(self.get(col, floor - k) != EMPTY for k in range(2, PIT_HEADROOM + 1)):
+                    return False
+                if col in (cols[0], cols[-1]):  # the ground at each end, and the wall under it
+                    if self.get(col, floor - 1) != EMPTY or any(
+                            self.get(col, row) not in rock for row in range(floor, area.bottom + 1)):
+                        return False
+                elif (any(self.get(col, floor + k) not in (EMPTY, *rock) for k in (-1, 0))
+                        or any(self.get(col, row) not in (*rock, TNT) for row in range(floor + 1, area.bottom))
+                        or self.get(col, area.bottom) not in rock):
+                    return False
+            return True
+
+        self.chasms, lava = [], []
+        kinds = ["spikes", "water", "lava"]
+        rng.shuffle(kinds)
+        sizes = [(w, d) for w in range(CHASM_WIDTH[0], CHASM_WIDTH[1] + 1)
+                 for d in range(CHASM_DEPTH[0], CHASM_DEPTH[1] + 1)]
+        spots = [(c, r) for r in range(4, self.rows - 2) for c in range(2, self.cols - 2)
+                 if self.grid[r][c] != EMPTY and self.grid[r - 1][c] == EMPTY]  # the ground left of the bridge
+        rng.shuffle(spots)
+        for col, floor in spots:
+            if len(self.chasms) >= CHASMS:
+                break
+            rng.shuffle(sizes)
+            area = next(filter(fits, (pygame.Rect(col + 1, floor, *size) for size in sizes)), None)
+            if not area:
+                continue
+            kind, instead = kinds[len(self.chasms) % len(kinds)], rng.choice(("spikes", "water"))
+            if kind == "lava" and self.difficulty < CHASM_LAVA_DIFFICULTY:
+                kind = instead  # picked either way, so the chasms are in the same places at every difficulty
+            self.chasms.append(area)
+            pools.append(area)
+            self.tnt_cells = [cell for cell in self.tnt_cells if not area.collidepoint(cell)]  # any buried here
+            for c in range(area.left, area.right):
+                self._carve(c, floor - 1)
+                for r in range(floor, area.bottom):
+                    self.grid[r][c] = WOOD if r < floor + CHASM_BRIDGE else EMPTY
+                if kind == "spikes":
+                    self.spike_pits.append((c, area.bottom - 1))
+                else:
+                    (self.water_tiles if kind == "water" else lava).extend(
+                        (c, r) for r in range(area.bottom - CHASM_LIQUID_DEPTH, area.bottom))
+        return lava
 
     def _bury_lava(self, rng, start, pools: list[pygame.Rect]) -> list[tuple[int, int]]:
         """Hollow out pockets for lava inside solid rock, with at least LAVA_POCKET_ROCK tiles of dirt

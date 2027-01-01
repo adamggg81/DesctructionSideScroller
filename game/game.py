@@ -20,7 +20,7 @@ from .level import DIRT, EMPTY, STONE, TILE_TYPES, TNT, WOOD, Level
 from .player import DIRECTIONS, Player
 from .settings import (
     BAT_ROOM_CHANCE, BOULDER_DAMAGE, BOULDER_DAMAGE_SPEED, BOULDER_ENEMY_COOLDOWN, BOULDER_KNOCKBACK,
-    BOULDER_SHOVE, BOULDER_SPEED_X, CORPSE_BLAST_DAMAGE, CORPSE_BLAST_KNOCKBACK, CORPSE_BLAST_RADIUS,
+    BOULDER_SHOVE, BOULDER_SPEED_X, CHASM_BRIDGE, CORPSE_BLAST_DAMAGE, CORPSE_BLAST_KNOCKBACK, CORPSE_BLAST_RADIUS,
     CORPSE_FLASH_INTERVAL,
     CANNON_HEADROOM, CANNON_MAX_BOULDERS, CANNON_PERCH_HEIGHT, CANNON_ROOM_CHANCE,
     CUT_METER_COLOR, CUT_METER_COST, CUT_METER_EMPTY_COLOR, CUT_METER_FLASH_TIME, CUT_METER_KILL_GAIN, CUT_METER_LOW,
@@ -139,7 +139,31 @@ class Game:
         for enemy in kept:
             if isinstance(enemy, Cannon):
                 self.build_perch(enemy)
+        kept += self.spawn_bridge_guards(kept)
         return kept + self.spawn_moles()
+
+    def spawn_bridge_guards(self, others: list[Enemy]) -> list[Enemy]:
+        """A zombie or miner for every chasm's bridge, on top of ROOM_MAX_ENEMIES, unless one of `others` is
+        already standing there. Zombies only, at difficulties too low for miners."""
+        rng = random.Random(self.level.seed + 8)  # its own stream, so other enemies don't shift
+        guards = []
+        for chasm in self.level.chasms:
+            bridge = pygame.Rect(chasm.left * TILE, chasm.top * TILE, chasm.width * TILE, CHASM_BRIDGE * TILE)
+            cols = list(range(chasm.left + 1, chasm.right - 1))
+            rng.shuffle(cols)
+            kind = rng.choice((Zombie, Miner))
+            if MINER_ROOM_CHANCE.at(self.difficulty) <= 0:
+                kind = Zombie
+            on_it = bridge.move(0, -TILE)
+            guard = next((e for e in others if isinstance(e, Zombie) and e.rect.colliderect(on_it)), None)
+            if not guard:
+                top = bridge.top - kind.HEIGHT_TILES * TILE
+                spots = [c for c in cols if pygame.Rect(c * TILE, top, TILE, kind.HEIGHT_TILES * TILE).collidelist(
+                    [e.rect for e in others]) == -1]
+                guard = kind(pygame.Vector2((spots or cols)[0] * TILE, top))
+                guards.append(guard)
+            guard.bridge = bridge
+        return guards
 
     def limit_per_room(self, placed: list[tuple[tuple[int, int], Enemy]]) -> list[Enemy]:
         """The enemies from (room, enemy) pairs, minus a random pick from each room that has more
@@ -212,6 +236,7 @@ class Game:
         level = self.level
         rng = random.Random(level.seed + 6)  # its own stream, so other enemies don't shift
         taken = [*taken, self.exit_door.rect.inflate(TILE * 2, 0)]
+        taken += [pygame.Rect(c.left * TILE, 0, c.width * TILE, c.top * TILE) for c in level.chasms]  # not on a bridge
         wet = {*level.water_tiles, *level.lava_tiles}
         lowest, highest = CANNON_PERCH_HEIGHT
         cannons = []
@@ -293,6 +318,8 @@ class Game:
                       self.exit_door.rect.inflate(TILE * 4, TILE * 2)]
         keep_clear += [e.rect.inflate(TILE * 4, TILE * 4) for e in self.enemies]
         keep_clear += [self.level.cell_rect(*cell) for cell in self.level.lava_tiles]  # not inside a buried pocket
+        keep_clear += [pygame.Rect(c.left * TILE, c.top * TILE, c.width * TILE, c.height * TILE)
+                       for c in self.level.chasms]  # not under a bridge
         runs = 0 if self.level.test_name else SPIKE_CEILING_RUNS  # a test level places its own
         spikes = place_spikes(self.level, rng, runs, keep_clear)
         spikes += [Spike(col, row, CEILING) for col, row in self.level.ceiling_spikes]

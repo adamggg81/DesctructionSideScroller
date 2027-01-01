@@ -368,6 +368,18 @@ FIRE_GRACE = 8                  # px: a burning tile only counts as touching whe
 FIRE_KNOCK_UP = launch_speed(0.75)  # upward speed, rising 0.75 tiles, given to a player burned from below or above
 FIRE_ENEMY_COOLDOWN = 1.0       # s before fire can hurt the same enemy again (the player uses INVULNERABLE_TIME)
 
+# ---------------------------------------------------------------------- chasms
+# Wide pits with a wooden bridge over them, and spikes, water or lava at the bottom
+CHASMS = 3                      # per level (fewer if they don't fit)
+CHASM_WIDTH = (7, 10)           # tiles, narrowest and widest. A blast opens 5, and a running jump clears 5
+CHASM_DEPTH = (6, 8)            # tiles from the top of the bridge to the bottom. A ladder reaches 8 (LADDER_HEIGHT)
+CHASM_BRIDGE = 2                # tiles thick
+CHASM_LIQUID_DEPTH = 2          # tiles of water or lava at the bottom. Leave a gap, or lava lights the bridge
+CHASM_LAVA_DIFFICULTY = 3       # below this, those with lava get spikes or water instead
+CHASM_SPACING = 20              # tiles kept between chasms
+CHASM_POOL_SPACING = 2          # tiles kept between a chasm and a water pool
+CHASM_SAFE_RADIUS = 12          # tiles around the player's start kept free of chasms
+
 # ---------------------------------------------------------------------- ladders
 LADDER_START_COUNT = 5       # ladders in the inventory at the start of each level
 LADDER_HEIGHT = 8            # tiles, from the player's head row up (shorter if it meets terrain)

@@ -53,27 +53,28 @@ Change the buttons with `GAMEPAD_BUTTONS` in `game/settings.py`. Muting, the gri
 
 Small hand-made levels for playtesting specific situations, defined as ASCII maps in `game/test_levels.py`. Load one with the number keys in game (**0** goes back to random levels, **R** restarts the current one), or start in one with `.venv\Scripts\python main.py --test 2` (or `--test snag_tiles`; `--help` lists them). The newest is first. The number keys only go up to 9, so load the later ones by name.
 
-1. `fire_water`: a pool over a stack of wood, a pool with a wooden wall, and a bridge over a pool with a wooden floor, to burn with **F**.
-2. `fire`: a wall to strike so lava pours onto wood, a zombie on a wooden floor, and TNT with wood just outside its blast.
-3. `wood`: wood beside dirt, stone and metal: a hut, a bridge over water, a beam, a wall with TNT against it, a mole that can dig through it, and a big block to burn with **F**.
-4. `miner`: miners behind a 1-tile obstacle, down a pit, on a shelf overhead, under a ceiling too low for pickaxes, by TNT and a wall, and with a zombie and a skeleton.
-5. `cannon`: a cannon on a perch over open floor, one on the floor among steps with a zombie beside it, one with a skeleton shooting it in the back, and one under a low ceiling.
-6. `boulder`: a boulder at rest to push into a hole, and one rolling at you through two zombies and into a 1-wide hole. Farther on are steps, spikes, TNT, a pool and a metal hole to try more on: **B** drops one.
-7. `lava_tnt`: TNT to push into a deep lava pool, a 1-deep one and a 1-wide hole, a puddle too shallow to light it, and lava overhead to strike loose beside it.
-8. `buried_lava`: lava sealed in the rock, over the ceiling, under the floor between two moles, and beside TNT.
-9. `lava`: a lava pool to drain, water to drop into lava, lava to drop into water, the two side by side, and enemies beyond a lava pool.
-10. `wall_detour`: a bat behind a wall has to fly down and under it to reach you.
-11. `crazy_tnt`: rows of TNT right next to you.
-12. `snag_tiles`: single tiles and short pillars at the bat's hover height (the bat used to get stuck on these).
-13. `wake_range`: bats 6, 9 and 14 tiles away, and one up a shaft too high above you to wake until you climb.
-14. `strike_reach`: bats overhead in a tall room for practicing up-strikes, and a nook with a 1-tile roof that strikes must not reach through.
-15. `winding_tunnel`: a bat in a sealed cave above you, joined to your room only by a winding 1-tile tunnel.
-16. `mixed`: bats with a zombie, a skeleton, TNT and spikes.
-17. `water`: a pool to drain through its wall, one overhead to break from below, and one with TNT against its wall.
-18. `push`: TNT to push into another block, a hole, over spikes, out from under a stack, against a zombie and off a ledge.
-19. `mole_dig`: moles tunneling through the rock under you, around metal and TNT and through stone.
-20. `crawl`: a 1-tile tunnel, TNT under a ceiling spike, a ledge to crawl off, a flooded passage, and a tunnel with a pit in its floor.
-21. `frog`: frogs over steps, behind a 4-tile wall, beyond a 1-tile tunnel, in a pool and past a spike pit.
+1. `chasm`: wooden bridges, 2 tiles thick, over chasms, with spikes and a zombie beyond, water and a miner in a low tunnel, and lava with TNT on the bridge.
+2. `fire_water`: a pool over a stack of wood, a pool with a wooden wall, and a bridge over a pool with a wooden floor, to burn with **F**.
+3. `fire`: a wall to strike so lava pours onto wood, a zombie on a wooden floor, and TNT with wood just outside its blast.
+4. `wood`: wood beside dirt, stone and metal: a hut, a bridge over water, a beam, a wall with TNT against it, a mole that can dig through it, and a big block to burn with **F**.
+5. `miner`: miners behind a 1-tile obstacle, down a pit, on a shelf overhead, under a ceiling too low for pickaxes, by TNT and a wall, and with a zombie and a skeleton.
+6. `cannon`: a cannon on a perch over open floor, one on the floor among steps with a zombie beside it, one with a skeleton shooting it in the back, and one under a low ceiling.
+7. `boulder`: a boulder at rest to push into a hole, and one rolling at you through two zombies and into a 1-wide hole. Farther on are steps, spikes, TNT, a pool and a metal hole to try more on: **B** drops one.
+8. `lava_tnt`: TNT to push into a deep lava pool, a 1-deep one and a 1-wide hole, a puddle too shallow to light it, and lava overhead to strike loose beside it.
+9. `buried_lava`: lava sealed in the rock, over the ceiling, under the floor between two moles, and beside TNT.
+10. `lava`: a lava pool to drain, water to drop into lava, lava to drop into water, the two side by side, and enemies beyond a lava pool.
+11. `wall_detour`: a bat behind a wall has to fly down and under it to reach you.
+12. `crazy_tnt`: rows of TNT right next to you.
+13. `snag_tiles`: single tiles and short pillars at the bat's hover height (the bat used to get stuck on these).
+14. `wake_range`: bats 6, 9 and 14 tiles away, and one up a shaft too high above you to wake until you climb.
+15. `strike_reach`: bats overhead in a tall room for practicing up-strikes, and a nook with a 1-tile roof that strikes must not reach through.
+16. `winding_tunnel`: a bat in a sealed cave above you, joined to your room only by a winding 1-tile tunnel.
+17. `mixed`: bats with a zombie, a skeleton, TNT and spikes.
+18. `water`: a pool to drain through its wall, one overhead to break from below, and one with TNT against its wall.
+19. `push`: TNT to push into another block, a hole, over spikes, out from under a stack, against a zombie and off a ledge.
+20. `mole_dig`: moles tunneling through the rock under you, around metal and TNT and through stone.
+21. `crawl`: a 1-tile tunnel, TNT under a ceiling spike, a ledge to crawl off, a flooded passage, and a tunnel with a pit in its floor.
+22. `frog`: frogs over steps, behind a 4-tile wall, beyond a 1-tile tunnel, in a pool and past a spike pit.
 
 The map legend is at the top of `game/test_levels.py`: one character per tile (`.` open, `#` dirt, `S` stone, `W` wood, `M` metal, `T` TNT, `>`/`<` boulder rolling right/left, `O` boulder at rest, `^`/`v` floor/ceiling spikes, `P` player, `E` exit door, `Z` zombie, `K` skeleton, `F` frog, `B` bat, `D` mole, `N` miner, `C` cannon (its bottom-left tile), `~` water, `L` lava). Maps get a metal border and are padded to at least a screen. Test levels place only what their map shows: no random enemies, ceiling spikes or TNT. To add one, put it at the front of `LEVELS`: it gets number key 1 and the others move up one.
 
@@ -182,6 +183,14 @@ Difficulty is a whole number starting at 1, with no upper limit. Set the one the
 - Where lava meets water, the lava's tile turns to ordinary breakable stone, so the two never mix. Trickles just fizzle away (`LAVA_STONE_MIN`), and stone never forms on you, enemies, bodies, spikes, ladders, boulders, moving TNT or the exit door.
 - Bats keep out of it, and frogs won't hop into it while idle. Zombies and frogs that are chasing you don't look where they're going. Skeletons stop at the edge unless you corner them. Moles start more than 6 tiles from any lava (`MOLE_LAVA_SPACING`), but a wandering one can dig into a pocket or pool, let the lava out and die. `MOLE_LIQUID_CAUTION` is how likely it is to turn away each time, from lava or water alike: 1 is never digging in, 0 is not caring. One that's chasing you doesn't care.
 - It runs on the same simulation as water (`LAVA` in `game/liquid.py`). Tuning: the `LAVA_*` values in `game/settings.py`.
+
+## Chasms
+
+- Up to 3 per level (`CHASMS`): pits 7-10 tiles wide and 6-8 deep (`CHASM_WIDTH`, `CHASM_DEPTH`), each crossed by a wooden bridge 2 tiles thick (`CHASM_BRIDGE`). Spikes, water and lava take turns at the bottom. Below difficulty 3 (`CHASM_LAVA_DIFFICULTY`) there's no lava, and those get spikes or water instead.
+- A zombie or a miner starts on every bridge (only zombies below difficulty 3), on top of the usual limit per room, and stays on it until it notices you.
+- Any blast on a bridge breaks a 5-tile hole through it, and usually sets the rest on fire (see Wood and fire below). So kill a zombie or miner on one, and you have until its body explodes to get off. A running jump only clears 5 tiles.
+- A ladder placed at the bottom reaches the top again, once the bridge above it is gone.
+- They're never within 12 tiles of your start (`CHASM_SAFE_RADIUS`), on a staircase or at the exit, and they're at least 20 tiles apart (`CHASM_SPACING`). A chasm is in the same place at every difficulty.
 
 ## Music
 
