@@ -2,6 +2,7 @@
 
 Its throws come down a few tiles away, so the safe place to be is right in front of it. At a ledge it
 walks off if you're below, and otherwise takes a blind running jump. It also jumps over low obstacles, other enemies included.
+One guarding a bridge stays behind its posts until you've set foot on it.
 """
 
 import random
@@ -52,6 +53,7 @@ class Miner(Zombie):
         self.miners = []        # all the miners; the game keeps both up to date
         self.fleeing = 0        # -1 or 1 while backing away from a blast
         self.leap_timer = 0.0   # jumps over other enemies wait for this to run out
+        self.bridge_entered = False  # the player has been on the bridge it guards, if any
 
     # --------------------------------------------------------------------- AI
     def update(self, dt, level, player, blockers=()):
@@ -60,6 +62,7 @@ class Miner(Zombie):
 
     def think(self, dt, level, player):
         self.track(dt, player)
+        holding = self.holds_bridge(player)
         self.cooldown = max(0.0, self.cooldown - dt)
         self.leap_timer = max(0.0, self.leap_timer - dt)
         if self.dynamite and self.dynamite.exploded:
@@ -87,9 +90,11 @@ class Miner(Zombie):
             self.walk(0.0, dt)
         elif self.chasing:
             target = self.chase(player)
-            height = self.jump_height(level, player) if self.on_ground else 0
+            height = self.jump_height(level, player) if self.on_ground and not holding else 0
             if self.blast_ahead(self.facing, JUMP_REACH if height else BLAST_LOOK):
                 self.walk(0.0, dt)  # waits at the edge until it's over
+            elif holding and (self.obstacle_ahead(level, self.facing) or self.ledge_ahead(level, self.facing)):
+                self.walk(0.0, dt)  # waits at the post, or at a hole in the bridge
             elif height:
                 self.jump(self.facing, height)
             else:
@@ -97,6 +102,16 @@ class Miner(Zombie):
         else:
             target = self.idle(dt, level)
             self.walk(0.0 if self.blast_ahead(self.facing, BLAST_LOOK) else target, dt)
+
+    def holds_bridge(self, player) -> bool:
+        """True while it's on the bridge it guards and the player hasn't been there yet, posts included. Until
+        then it doesn't jump, except to get away from a blast."""
+        if not self.bridge or self.bridge_entered:
+            return False
+        area = self.bridge.inflate(2 * TILE, 0)  # with the posts
+        area.update(area.x, area.y - 3 * TILE, area.width, area.height + 3 * TILE)
+        self.bridge_entered = area.collidepoint(player.rect.center)
+        return not self.bridge_entered and area.collidepoint(self.rect.center)
 
     def jump_height(self, level, player) -> float:
         """How high to jump, in tiles, if something ahead calls for it while it's chasing. 0 if not."""

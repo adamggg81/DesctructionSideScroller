@@ -423,6 +423,7 @@ class Level:
     def _carve_chasms(self, rng, start, pools: list[pygame.Rect]) -> list[tuple[int, int]]:
         """Dig chasms into the cave floors and lay a wooden bridge across each, level with the ground at
         both ends. The floor between may be a tile higher or lower. The walls and bottom are solid rock.
+        The top planks run a tile into the ground at each end, with a wooden post on them to hold enemies in.
         Never on a staircase, near the player's start or at the exit.
 
         Spikes, water and lava take turns at the bottom. `pools` are those dug so far, in tiles, to keep
@@ -487,6 +488,8 @@ class Level:
                 else:
                     (self.water_tiles if kind == "water" else lava).extend(
                         (c, r) for r in range(area.bottom - CHASM_LIQUID_DEPTH, area.bottom))
+            for c in (area.left - 1, area.right):
+                self.grid[floor][c] = self.grid[floor - 1][c] = WOOD
         return lava
 
     def _bury_lava(self, rng, start, pools: list[pygame.Rect]) -> list[tuple[int, int]]:

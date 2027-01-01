@@ -118,7 +118,11 @@ class Game:
             self.level.mole_tunnels.update(  # except one placed in the open
                 cell for letter, cell in self.level.enemy_spawns
                 if letter == "D" and Mole.enclosed(self.level, cell))
-            return [self.make_enemy(letter, cell) for letter, cell in self.level.enemy_spawns]
+            enemies = [self.make_enemy(letter, cell) for letter, cell in self.level.enemy_spawns]
+            for enemy, (_, cell) in zip(enemies, self.level.enemy_spawns):
+                if isinstance(enemy, Zombie):
+                    enemy.bridge = self.bridge_at(cell)
+            return enemies
         rng = random.Random(self.level.seed)
         chances = ((Zombie, ZOMBIE_ROOM_CHANCE.at(self.difficulty)),
                    (Skeleton, SKELETON_ROOM_CHANCE.at(self.difficulty)))
@@ -141,6 +145,20 @@ class Game:
                 self.build_perch(enemy)
         kept += self.spawn_bridge_guards(kept)
         return kept + self.spawn_moles()
+
+    def bridge_at(self, cell: tuple[int, int]) -> pygame.Rect | None:
+        """The wooden bridge under `cell`, between its two posts, for test levels. None if there isn't one."""
+        level, (col, row) = self.level, cell
+        ends = []
+        for step in (-1, 1):
+            c = col
+            while level.get(c, row) in (EMPTY, TNT) and level.get(c, row + 1) == WOOD:
+                c += step
+            if level.get(c, row) != WOOD:
+                return None
+            ends.append(c)
+        left, right = ends
+        return pygame.Rect((left + 1) * TILE, (row + 1) * TILE, (right - left - 1) * TILE, CHASM_BRIDGE * TILE)
 
     def spawn_bridge_guards(self, others: list[Enemy]) -> list[Enemy]:
         """A zombie or miner for every chasm's bridge, on top of ROOM_MAX_ENEMIES, unless one of `others` is
@@ -320,6 +338,8 @@ class Game:
         keep_clear += [self.level.cell_rect(*cell) for cell in self.level.lava_tiles]  # not inside a buried pocket
         keep_clear += [pygame.Rect(c.left * TILE, c.top * TILE, c.width * TILE, c.height * TILE)
                        for c in self.level.chasms]  # not under a bridge
+        keep_clear += [pygame.Rect(col * TILE, (c.top - 6) * TILE, TILE, 6 * TILE)
+                       for c in self.level.chasms for col in (c.left - 1, c.right)]  # nor where you hop its posts
         runs = 0 if self.level.test_name else SPIKE_CEILING_RUNS  # a test level places its own
         spikes = place_spikes(self.level, rng, runs, keep_clear)
         spikes += [Spike(col, row, CEILING) for col, row in self.level.ceiling_spikes]

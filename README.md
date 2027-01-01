@@ -53,7 +53,7 @@ Change the buttons with `GAMEPAD_BUTTONS` in `game/settings.py`. Muting, the gri
 
 Small hand-made levels for playtesting specific situations, defined as ASCII maps in `game/test_levels.py`. Load one with the number keys in game (**0** goes back to random levels, **R** restarts the current one), or start in one with `.venv\Scripts\python main.py --test 2` (or `--test snag_tiles`; `--help` lists them). The newest is first. The number keys only go up to 9, so load the later ones by name.
 
-1. `chasm`: wooden bridges, 2 tiles thick, over chasms, with spikes and a zombie beyond, water and a miner in a low tunnel, and lava with TNT on the bridge.
+1. `chasm`: wooden bridges, 2 tiles thick, over chasms, with a post at each end: a zombie over spikes, a miner over water, and a zombie and TNT over lava.
 2. `fire_water`: a pool over a stack of wood, a pool with a wooden wall, and a bridge over a pool with a wooden floor, to burn with **F**.
 3. `fire`: a wall to strike so lava pours onto wood, a zombie on a wooden floor, and TNT with wood just outside its blast.
 4. `wood`: wood beside dirt, stone and metal: a hut, a bridge over water, a beam, a wall with TNT against it, a mole that can dig through it, and a big block to burn with **F**.
@@ -186,8 +186,8 @@ Difficulty is a whole number starting at 1, with no upper limit. Set the one the
 
 ## Chasms
 
-- Up to 3 per level (`CHASMS`): pits 7-10 tiles wide and 6-8 deep (`CHASM_WIDTH`, `CHASM_DEPTH`), each crossed by a wooden bridge 2 tiles thick (`CHASM_BRIDGE`). Spikes, water and lava take turns at the bottom. Below difficulty 3 (`CHASM_LAVA_DIFFICULTY`) there's no lava, and those get spikes or water instead.
-- A zombie or a miner starts on every bridge (only zombies below difficulty 3), on top of the usual limit per room, and stays on it until it notices you.
+- Up to 3 per level (`CHASMS`): pits 7-10 tiles wide and 6-8 deep (`CHASM_WIDTH`, `CHASM_DEPTH`), each crossed by a wooden bridge 2 tiles thick (`CHASM_BRIDGE`), with a wooden post a tile high at each end to hop over. Spikes, water and lava take turns at the bottom. Below difficulty 3 (`CHASM_LAVA_DIFFICULTY`) there's no lava, and those get spikes or water instead.
+- A zombie or a miner starts on every bridge (only zombies below difficulty 3), on top of the usual limit per room, and stays on it until it notices you. The posts stop zombies from coming off to meet you. Miners can jump them, but one guarding a bridge waits until you've set foot on it, unless he has to get away from a blast.
 - Any blast on a bridge breaks a 5-tile hole through it, and usually sets the rest on fire (see Wood and fire below). So kill a zombie or miner on one, and you have until its body explodes to get off. A running jump only clears 5 tiles.
 - A ladder placed at the bottom reaches the top again, once the bridge above it is gone.
 - They're never within 12 tiles of your start (`CHASM_SAFE_RADIUS`), on a staircase or at the exit, and they're at least 20 tiles apart (`CHASM_SPACING`). A chasm is in the same place at every difficulty.
