@@ -323,8 +323,7 @@ class Miner(Zombie):
 class MinerCorpse(ZombieCorpse):
     SKIN, SHIRT, PANTS = SKIN, SHIRT, OVERALLS
 
-    def draw(self, surface, offset):
-        super().draw(surface, offset)
+    def draw_details(self, surface, offset):
         beard, helmet, rim = (WHITE,) * 3 if self.flashing else (BEARD, HELMET, HELMET_DARK)
         x, bottom, f = self.rect.centerx - int(offset.x), self.rect.bottom - int(offset.y), self.facing
         if self.crumpling:  # head bowed: beard hanging down its front

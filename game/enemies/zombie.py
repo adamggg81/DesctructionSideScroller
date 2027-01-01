@@ -11,7 +11,17 @@ from .corpse import Corpse
 
 SKIN = (96, 150, 80)
 SHIRT = (70, 70, 110)
-PANTS = (60, 50, 40)
+PANTS = (88, 74, 58)
+SKIN_DARK, SKIN_LIGHT = (64, 108, 58), (124, 176, 98)
+SHIRT_DARK, SHIRT_LIGHT = (48, 48, 80), (92, 92, 134)
+PANTS_DARK = (64, 53, 42)
+HAIR = (92, 82, 70)
+SOCKET = (34, 44, 30)
+MOUTH = (62, 24, 26)
+BONE = (214, 208, 180)
+BLOOD = (118, 34, 34)
+BOOT = (78, 56, 38)
+EYE_IDLE, EYE_CHASING = (206, 204, 140), (255, 50, 40)
 WHITE = (255, 255, 255)
 
 
@@ -104,29 +114,82 @@ class Zombie(Enemy):
     def draw(self, surface, offset):
         r = self.rect.move(-int(offset.x), -int(offset.y))
         flash = self.hurt_timer > 0
-        skin = WHITE if flash else SKIN
-        shirt = WHITE if flash else SHIRT
+        f, cx = self.facing, r.centerx
         walking = abs(self.vel.x) > 1
         bob = int(self.anim) % 2 if walking else 0
-
-        # Legs, shirt, head
         step = (3 if int(self.anim) % 2 else -3) if walking else 0
-        pygame.draw.rect(surface, PANTS, (r.x + 7 + step, r.bottom - 18, 7, 18))
-        pygame.draw.rect(surface, PANTS, (r.right - 14 - step, r.bottom - 18, 7, 18))
-        pygame.draw.rect(surface, shirt, (r.x + 4, r.y + 22 + bob, r.width - 8, 26), border_radius=4)
-        head = pygame.Rect(r.x + 4, r.y + 2 + bob, r.width - 8, 22)
-        pygame.draw.rect(surface, skin, head, border_radius=6)
+        top = r.y + bob
 
-        # Eyes look the way it's facing; red while chasing
-        eye = (230, 40, 40) if self.chasing else (30, 30, 30)
-        ex = r.centerx + self.facing * 5
-        pygame.draw.rect(surface, eye, (ex - 2, head.y + 7, 4, 4))
-        pygame.draw.rect(surface, eye, (ex - 2 - self.facing * 8, head.y + 7, 4, 4))
+        def box(color, x0, y, width, height, **corners):
+            """A rect starting `x0` px in front of its middle (behind, if negative), whichever way it faces."""
+            x = cx + x0 if f > 0 else cx - x0 - width
+            pygame.draw.rect(surface, WHITE if flash else color, (x, y, width, height), **corners)
 
-        # Arms stretched forward
-        arm_y = r.y + 26 + bob
-        arm_x = r.centerx if self.facing > 0 else r.centerx - 22
-        pygame.draw.rect(surface, skin, (arm_x, arm_y, 22, 6), border_radius=3)
+        def shape(color, points):
+            pygame.draw.polygon(surface, WHITE if flash else color, [(cx + f * x, y) for x, y in points])
+
+        # Far arm, behind the body and a little higher
+        sway = 1 if math.sin(self.anim * 1.5) > 0 else -1
+        self._draw_arm(box, top + 22 - sway, 0, SKIN_DARK, SHIRT_DARK)
+
+        # Legs: the back one still has its boot, the front one is a torn trouser leg and a bare foot
+        box(PANTS_DARK, -9 - step, r.bottom - 18, 7, 14)
+        box(BOOT, -9 - step, r.bottom - 6, 9, 6, border_radius=2)
+        box(SKIN, 3 + step, r.bottom - 9, 5, 9)
+        box(SKIN, 3 + step, r.bottom - 3, 8, 3)
+        box(PANTS, 2 + step, r.bottom - 18, 7, 10)
+        shape(PANTS, [(2 + step, r.bottom - 9), (5 + step, r.bottom - 9), (3 + step, r.bottom - 4)])
+        shape(PANTS, [(6 + step, r.bottom - 9), (9 + step, r.bottom - 9), (8 + step, r.bottom - 6)])
+
+        # Shirt with a ragged hem, and a hole in it down to the ribs
+        box(SHIRT, -11, top + 22, 22, 22, border_radius=4)
+        for x, drop in ((-11, 6), (-6, 3), (-1, 6), (5, 4)):
+            shape(SHIRT, [(x, top + 42), (x + 6, top + 42), (x + 3, top + 43 + drop)])
+        box(SHIRT_DARK, -11, top + 25, 3, 17)
+        box(SHIRT_LIGHT, -5, top + 23, 9, 1)  # collar
+        box(MOUTH, -5, top + 33, 9, 8, border_radius=2)
+        for y in (34, 37, 40):
+            box(BONE, -4, top + y, 7, 1)
+        box(BLOOD, 5, top + 35, 3, 5)
+        box(BLOOD, 6, top + 40, 1, 3)
+
+        # Head: sunken eyes, hanging jaw, a stitched gash and what's left of its hair
+        box(SKIN, -11, top + 3, 22, 18, border_radius=6)
+        box(SKIN, -4, top + 17, 14, 6, border_radius=2)   # jaw
+        box(SKIN_DARK, -11, top + 9, 3, 8)                # shaded back of the head
+        box(SKIN_DARK, -7, top + 12, 2, 4)                # ear
+        box(SKIN_LIGHT, 1, top + 5, 7, 1)
+        for x in (-3, 4):
+            box(SOCKET, x, top + 8, 6, 6, border_radius=2)
+        box(SKIN_DARK, 3, top + 14, 2, 2)                 # nose
+        box(MOUTH, 0, top + 17, 9, 4)
+        for x in (1, 6):
+            box(BONE, x, top + 17, 2, 2)
+        box(BONE, 4, top + 19, 2, 2)
+        box(BLOOD, -7, top + 6, 5, 1)
+        for x in (-6, -4):
+            box(HAIR, x, top + 5, 1, 3)
+        shape(HAIR, [(-11, top + 10), (-11, top + 5), (-8, top + 1), (-5, top + 3), (-3, top), (0, top + 3),
+                     (3, top + 1), (4, top + 4), (-6, top + 5), (-9, top + 10)])
+
+        # Eyes look the way it's facing; red while chasing. They show even while it flashes.
+        eye = EYE_CHASING if self.chasing else SOCKET if flash else EYE_IDLE
+        for x in (0, 6):
+            pygame.draw.rect(surface, eye, (cx + x if f > 0 else cx - x - 3, top + 10, 3, 3))
+
+        # Near arm, over everything
+        self._draw_arm(box, top + 27 + sway, -5, SKIN, SHIRT_LIGHT)
+
+    def _draw_arm(self, box, y: int, shoulder: int, skin, sleeve):
+        """An arm stretched forward from `shoulder`, with a torn sleeve and clawing fingers."""
+        reach = 22 - shoulder
+        box(skin, shoulder, y, reach - 3, 5, border_radius=2)
+        box(skin, 17, y - 1, 3, 6)            # hand
+        for finger, length in ((-1, 3), (1, 4), (4, 3)):
+            box(skin, 19, y + finger, length, 1)
+        box(sleeve, shoulder, y - 1, 11, 7, border_radius=2)
+        box(sleeve, shoulder + 10, y, 2, 2)   # frayed cuff
+        box(sleeve, shoulder + 10, y + 4, 3, 1)
 
 
 class ZombieCorpse(Corpse):
@@ -135,6 +198,40 @@ class ZombieCorpse(Corpse):
     SKIN, SHIRT, PANTS = SKIN, SHIRT, PANTS
 
     def draw(self, surface, offset):
+        self.draw_body(surface, offset)
+        self.draw_details(surface, offset)
+
+    def draw_details(self, surface, offset):
+        """What tells this body from a miner's, drawn over it."""
+        if self.flashing:
+            return  # all white
+        x, bottom, f = self.rect.centerx - int(offset.x), self.rect.bottom - int(offset.y), self.facing
+
+        def box(color, x0, up, width, height, **corners):
+            left = x + x0 if f > 0 else x - x0 - width
+            pygame.draw.rect(surface, color, (left, bottom - up, width, height), **corners)
+
+        if self.crumpling:
+            box(SHIRT_DARK, -9, 28, 3, 17)
+            box(MOUTH, -4, 21, 7, 8, border_radius=2)          # ribs through the shirt
+            for up in (20, 17, 14):
+                box(BONE, -3, up, 5, 1)
+            box(HAIR, -5, 44, 16, 4, border_radius=2)          # hair, bowed face below it
+            box(HAIR, -5, 42, 4, 8)
+            box(SOCKET, 10, 36, 5, 3)
+            box(MOUTH, 9, 30, 6, 2)
+        else:
+            box(BOOT, -21, 8, 5, 8, border_radius=2)
+            box(SHIRT_DARK, -10, 3, 16, 2)
+            box(MOUTH, -6, 9, 8, 4, border_radius=1)
+            for x0 in (-5, -2, 1):
+                box(BONE, x0, 9, 1, 4)
+            box(HAIR, 8, 14, 11, 3, border_radius=1)
+            box(HAIR, 17, 13, 3, 6)
+            for x0 in (16, 18):                                # fingers
+                box(SKIN_DARK, x0, 2, 1, 2)
+
+    def draw_body(self, surface, offset):
         r = self.rect.move(-int(offset.x), -int(offset.y))
         flash = self.flashing
         skin = WHITE if flash else self.SKIN
