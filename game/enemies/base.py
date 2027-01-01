@@ -2,7 +2,7 @@
 
 import pygame
 
-from ..settings import ENEMY_NOTICE_RANGE_H, ENEMY_NOTICE_RANGE_W, GRAVITY, MAX_FALL_SPEED, TILE
+from ..settings import ENEMY_INVULNERABLE_TIME, ENEMY_NOTICE_RANGE_H, ENEMY_NOTICE_RANGE_W, GRAVITY, MAX_FALL_SPEED, TILE
 from ..wading import Wading
 
 
@@ -103,6 +103,7 @@ class Enemy(PhysicsBody):
         self.terrain_hits = []  # tiles bumped sideways or overhead last frame (see apply_physics)
         self.hurt_timer = 0.0   # brief white flash after taking damage
         self.was_hurt = False   # took damage this frame (for its sound); the game clears it
+        self.player_hit_cooldown = 0.0  # > 0 while the player's sword and stomps can't hurt it again
         self.spike_cooldown = 0.0  # > 0 while spikes can't hurt it again
         self.lava_cooldown = 0.0   # > 0 while lava can't hurt it again
         self.fire_cooldown = 0.0   # > 0 while fire can't hurt it again
@@ -127,6 +128,14 @@ class Enemy(PhysicsBody):
         if self.health <= 0:
             self.alive = False
 
+    def hit_by_player(self, amount: int = 1) -> bool:
+        """Take damage from the player's sword or a stomp, unless one just hit it. Returns True if it landed."""
+        if self.player_hit_cooldown > 0:
+            return False
+        self.player_hit_cooldown = ENEMY_INVULNERABLE_TIME
+        self.take_damage(amount)
+        return True
+
     # ----------------------------------------------------------------- update
     def update(self, dt: float, level, player, blockers=()):
         """Called once per frame.
@@ -135,6 +144,7 @@ class Enemy(PhysicsBody):
         """
         self.prev_rect = self.rect.copy()
         self.hurt_timer = max(0.0, self.hurt_timer - dt)
+        self.player_hit_cooldown = max(0.0, self.player_hit_cooldown - dt)
         self.spike_cooldown = max(0.0, self.spike_cooldown - dt)
         self.lava_cooldown = max(0.0, self.lava_cooldown - dt)
         self.fire_cooldown = max(0.0, self.fire_cooldown - dt)

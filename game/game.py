@@ -591,10 +591,10 @@ class Game:
             feet_above = (player.prev_bottom <= enemy.prev_rect.top  # however far it rose this frame
                           or player.prev_bottom <= enemy.rect.top + STOMP_TOLERANCE)
             if enemy.STOMPABLE and closing and feet_above:
-                enemy.take_damage(1)
-                player.bounce()
+                if enemy.hit_by_player():
+                    self.camera.add_shake(3)
+                player.bounce()  # even if it was too soon after the last hit to hurt it
                 player.bouncing_off.append(enemy)
-                self.camera.add_shake(3)
             else:
                 if player.hurt(enemy.CONTACT_DAMAGE, enemy.rect.centerx):
                     self.camera.add_shake(6)
@@ -1064,9 +1064,9 @@ class Game:
 
         struck = [e for e in self.enemies if e.alive and in_reach(e.rect)]
         for enemy in struck:
-            enemy.take_damage(1)
-            enemy.vel.x += d.x * STRIKE_KNOCKBACK
-            self.camera.add_shake(3)
+            if enemy.hit_by_player():
+                enemy.vel.x += d.x * STRIKE_KNOCKBACK
+                self.camera.add_shake(3)
         loose = [t for t in self.tnts if not t.in_grid and in_reach(t.rect)]
         for block in loose:  # falling TNT isn't in the grid, so it's hit like an enemy
             self.ignite(block)
