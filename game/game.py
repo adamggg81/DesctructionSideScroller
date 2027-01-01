@@ -5,6 +5,7 @@ import random
 
 import pygame
 
+from .big_vines import LEAF_COLORS
 from .boulder import ROCK, Boulder
 from .camera import Camera
 from .effects import Effects
@@ -33,6 +34,7 @@ from .settings import (
     SPIKE_SAFE_RADIUS, STOMP_TOLERANCE, STRIKE_COOLDOWN, STRIKE_KNOCKBACK, TEXT_COLOR, TILE, TITLE, ZOMBIE_ROOM_CHANCE,
     TNT_BLAST_DAMAGE, TNT_BLAST_KNOCKBACK, TNT_BLAST_RADIUS, TNT_FLASH_INTERVAL, TNT_LAVA_DEPTH, TNT_LAVA_STAGGER,
     TNT_LAVA_STAGGER_FRAMES, TNT_PUSH_DELAY, TNT_PUSH_SPEED, WIN_COLOR,
+    VINE_LEAF_BURST,
 )
 from .push_block import PushBlock
 from .tiles import DYNAMITE
@@ -98,6 +100,7 @@ class Game:
         self.corpses: list[Corpse] = []
         self.arrows: list[Arrow] = []
         self.thrown: list[Pickaxe | ThrownDynamite] = []
+        self.level.big_vines.take_torn()  # no leaves from tiles cleared while setting up
 
     @property
     def blocks(self) -> list[PushBlock]:
@@ -548,6 +551,8 @@ class Game:
             self.effects.steam(pygame.Vector2(self.level.cell_rect(*cell).center))
         for body in [self.player, *self.enemies]:
             body.wading.update(body.rect, self.level.liquids)
+        for cell in self.level.big_vines.take_torn():
+            self.effects.leaves(pygame.Vector2(self.level.cell_rect(*cell).center), LEAF_COLORS, VINE_LEAF_BURST)
         self.effects.update(dt, self.level)
         self.camera.update(dt, self.player.rect)
 

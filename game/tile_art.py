@@ -541,12 +541,13 @@ class BuriedDetail:
     size: tuple      # tiles wide, tiles high
     paint: Callable  # draws it on a transparent surface of that size
     weight: float    # how common it is next to the others
+    keep_clear: bool = False  # thick vines go round it
 
 
 BURIED = (
-    BuriedDetail((2, 2), _paint_ammonite, 1),
-    BuriedDetail((3, 2), _paint_skeleton, 1.5),
-    BuriedDetail((2, 1), _paint_bone, 1.3),
+    BuriedDetail((2, 2), _paint_ammonite, 1, keep_clear=True),
+    BuriedDetail((3, 2), _paint_skeleton, 1.5, keep_clear=True),
+    BuriedDetail((2, 1), _paint_bone, 1.3, keep_clear=True),
     BuriedDetail((2, 2), _paint_rocks, 1.5),
     BuriedDetail((3, 2), _paint_rocks, 1.5),
     BuriedDetail((4, 1), _paint_band, 2),

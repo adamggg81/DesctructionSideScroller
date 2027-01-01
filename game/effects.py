@@ -1,21 +1,26 @@
-"""Short-lived visuals: debris, metal sparks, explosions and splashes."""
+"""Short-lived visuals: debris, leaves, metal sparks, explosions and splashes."""
 
+import math
 import random
 
 import pygame
 
 from .settings import GRAVITY, TILE
 
+LEAF_FALL_SPEED = 75.0  # px/s
+LEAF_SWAY_SPEED = 60.0  # px/s
+
 
 class Particle:
-    __slots__ = ("pos", "vel", "life", "max_life", "color", "size")
+    __slots__ = ("pos", "vel", "life", "max_life", "color", "size", "flutter")
 
-    def __init__(self, pos, vel, life, color, size):
+    def __init__(self, pos, vel, life, color, size, flutter=None):
         self.pos = pygame.Vector2(pos)
         self.vel = pygame.Vector2(vel)
         self.life = self.max_life = life
         self.color = color
         self.size = size
+        self.flutter = flutter  # leaves only: where it is in its side-to-side sway, in radians
 
 
 class Effects:
@@ -29,6 +34,14 @@ class Effects:
             shade = random.uniform(0.7, 1.15)
             c = tuple(min(255, int(ch * shade)) for ch in color)
             self.particles.append(Particle(center + offset, vel, random.uniform(0.6, 1.2), c, random.randint(3, 7)))
+
+    def leaves(self, center, colors, amount):
+        """Leaves thrown off a torn vine, which then flutter down."""
+        for _ in range(amount):
+            offset = pygame.Vector2(random.uniform(-TILE / 2, TILE / 2), random.uniform(-TILE / 2, TILE / 2))
+            vel = pygame.Vector2(random.uniform(-170, 170), random.uniform(-260, -60))
+            self.particles.append(Particle(center + offset, vel, random.uniform(1.2, 2.2), random.choice(colors),
+                                           random.randint(6, 9), random.uniform(0, math.tau)))
 
     def sparks(self, point, direction: pygame.Vector2):
         for _ in range(10):
@@ -76,7 +89,12 @@ class Effects:
     def update(self, dt, level):
         for p in self.particles:
             p.life -= dt
-            p.vel.y += GRAVITY * 0.6 * dt
+            if p.flutter is None:
+                p.vel.y += GRAVITY * 0.6 * dt
+            else:
+                p.flutter += 6 * dt
+                p.vel.y = min(p.vel.y + GRAVITY * 0.3 * dt, LEAF_FALL_SPEED)
+                p.vel.x += (math.cos(p.flutter) * LEAF_SWAY_SPEED - p.vel.x) * min(1.0, 3 * dt)
             new_pos = p.pos + p.vel * dt
             if level.is_solid_at(new_pos.x, new_pos.y):
                 if level.is_solid_at(p.pos.x, new_pos.y):
@@ -92,4 +110,9 @@ class Effects:
         for p in self.particles:
             size = max(1, int(p.size * min(1.0, 2 * p.life / p.max_life)))
             x, y = p.pos - offset
+            if p.flutter is not None:  # a pointed leaf, rocking as it sways
+                dx, dy = pygame.Vector2(size / 2, 0).rotate_rad(math.sin(p.flutter) * 0.8)
+                pygame.draw.polygon(surface, p.color, [(x - dx, y - dy), (x + dy * 0.6, y - dx * 0.6),
+                                                       (x + dx, y + dy), (x - dy * 0.6, y + dx * 0.6)])
+                continue
             surface.fill(p.color, (x - size / 2, y - size / 2, size, size))

@@ -5,6 +5,7 @@ import random
 
 import pygame
 
+from .big_vines import BigVines
 from .liquid import LAVA, WATER, Liquid, contacts
 from .settings import (
     BURIED_DETAILS, BURIED_REPEAT_SPACING, BURIED_SPACING,
@@ -148,6 +149,7 @@ class Level:
             if tile == EMPTY:
                 self.ore[row][col] = self.flora[row][col] = self.roots[row][col] = 0
                 self.buried[row][col] = None
+                self.big_vines.cut(col, row)
             self._invalidate(col, row)
             if move_liquids:
                 for liquid in self.liquids:
@@ -342,6 +344,7 @@ class Level:
         self._grow_roots(rng)
         self._grow_ivy(rng)
         self._bury_details(rng)
+        self.big_vines = BigVines(self, rng)
 
     def _grow_roots(self, rng: random.Random):
         """Roots wander down from grassy tiles through plain dirt. `roots` holds the sides each tile's
@@ -907,6 +910,7 @@ class Level:
                 if key is None:
                     key = keys[col] = self._cell_key(col, row)
                 surface.blit(art.get(key), (col * TILE - ox, y))
+        self.big_vines.draw(surface, ox, oy, range(c0, c1 + 1), range(r0, r1 + 1))
 
         if show_grid:
             color = (255, 255, 255, 40)
