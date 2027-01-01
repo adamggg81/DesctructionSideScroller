@@ -6,11 +6,19 @@ carry grass or moss. An open cell draws the cave backdrop plus whatever reaches 
 its neighbours: fillets (curved fill-ins where a floor meets a wall), grass blades poking up
 from the tile below and vines hanging from the tile above.
 
+Buried details (fossils, rocks, soil bands) are bigger pictures cut into tiles, drawn under the rims
+so that digging into one breaks it off cleanly.
+
+Roots and ivy span several tiles. Level says where each strand crosses a tile's edges, and they're
+drawn over a copy of the plain picture, so the slow per-pixel work isn't repeated for every strand.
+
 Everything here is cosmetic: collision still uses whole square tiles.
 """
 
 import math
 import random
+from dataclasses import dataclass
+from typing import Callable
 
 import pygame
 
@@ -24,6 +32,10 @@ N, S, W, E, NW, NE, SW, SE = (1 << i for i in range(8))
 NEIGHBOURS = ((0, -1, N), (0, 1, S), (-1, 0, W), (1, 0, E),
               (-1, -1, NW), (1, -1, NE), (-1, 1, SW), (1, 1, SE))
 
+GROWTH_VARIANTS = 4           # root and ivy shape variations
+ROOT_CROSSINGS = (11, 16, 21)  # px along a tile's edge where a root can cross it
+IVY_DEPTH = 4                 # px inside the tile's face that ivy stems run
+
 BASE_VARIANTS = 3   # texture variations per destructible tile type
 EMPTY_VARIANTS = 4  # backdrop variations (also pick grass and vine layouts)
 
@@ -33,6 +45,10 @@ HIGHLIGHT = {DIRT: (162, 118, 80), STONE: (150, 150, 160), WOOD: (176, 148, 111)
 GRASS_LIGHT, GRASS_MID, GRASS_DARK = (128, 196, 72), (82, 152, 52), (48, 104, 40)
 MOSS_LIGHT, MOSS_MID, MOSS_DARK = (118, 156, 80), (84, 124, 60), (58, 92, 46)
 VINE, VINE_DARK, LEAF = (66, 132, 50), (40, 88, 36), (102, 174, 66)
+ROOT, ROOT_LIGHT, ROOT_DARK = (112, 76, 46), (146, 106, 70), (70, 46, 28)
+BONE, BONE_LIGHT, BONE_DARK = (184, 158, 120), (206, 184, 146), (92, 62, 40)
+ROCK, ROCK_LIGHT, ROCK_DARK = (112, 94, 80), (138, 120, 104), (78, 58, 44)
+SOIL_BAND = (84, 54, 34, 120)
 
 ORE_COLORS = {  # base, light, dark
     COPPER: ((196, 116, 64), (240, 172, 112), (116, 62, 36)),
@@ -45,19 +61,29 @@ class TileArt:
     def __init__(self):
         self.base = {t: [_base_texture(t, v) for v in range(BASE_VARIANTS)] for t in TILE_TYPES}
         self.backdrop = [_backdrop(v) for v in range(EMPTY_VARIANTS)]
+        self.buried = [_buried_pictures(detail, i) for i, detail in enumerate(BURIED)]
         self.cache = {}
 
     def get(self, key) -> pygame.Surface:
         surf = self.cache.get(key)
         if surf is None:
-            surf = self.cache[key] = self._empty(*key[1:]) if key[0] == EMPTY else self._solid(*key)
+            *plain, growth = key
+            if growth:
+                surf = self.get((*plain, ())).copy()
+                _draw_growth(surf, growth, key[0] == EMPTY, key[0] != EMPTY and key[4])
+            else:
+                surf = self._empty(*plain[1:]) if key[0] == EMPTY else self._solid(*plain)
+            self.cache[key] = surf
         return surf
 
     # ------------------------------------------------------------ solid tiles
-    def _solid(self, tile, variant, ore, mask, top_flora):
+    def _solid(self, tile, variant, ore, mask, top_flora, buried):
         surf = self.base[tile][variant].copy()
         if ore:
             _draw_ore(surf, ore, variant)
+        if buried:
+            kind, mirrored, col, row = buried
+            surf.blit(self.buried[kind][mirrored], (0, 0), (col * TILE, row * TILE, TILE, TILE))
         if mask == 0xFF:
             return surf
 
@@ -197,7 +223,6 @@ def _base_texture(tile, variant) -> pygame.Surface:
             x, y = rng.randrange(5, TILE - 5), rng.randrange(5, TILE - 5)
             pygame.draw.ellipse(surf, (112, 100, 92), (x - 3, y - 2, 6, 4))
             surf.set_at((x - 1, y - 1), (150, 140, 130))
-        pygame.draw.rect(surf, (100, 68, 42), surf.get_rect(), 1)
     elif tile == STONE:
         surf.fill(TILE_TYPES[STONE].color)
         for _ in range(4):
@@ -283,3 +308,247 @@ def _draw_vine(surf, rng, variant):
         x = points[y][0]
         side = 1 if (y // 6) % 2 else -1
         pygame.draw.ellipse(surf, LEAF, (x + (1 if side > 0 else -5), y - 1, 4, 3))
+
+
+# ------------------------------------------------------------ roots and ivy
+def _draw_growth(surf, growth, is_open, under_grass):
+    variant, roots, ivy = growth
+    rng = random.Random(variant)
+    if is_open:
+        for root in roots:
+            _draw_root_stub(surf, rng, *root)
+    elif roots:
+        _draw_roots(surf, rng, roots, under_grass)
+    for side, lo, hi, v in ivy:
+        _draw_ivy(surf, is_open, side, lo, hi, v)
+
+
+def _edge_point(side, along):
+    """Where a root crosses a side of the tile, and the direction into the tile from there."""
+    return {N: ((along, 0), (0, 1)), S: ((along, TILE), (0, -1)),
+            W: ((0, along), (1, 0)), E: ((TILE, along), (-1, 0))}[side]
+
+
+def _curve(p0, d0, p1, d1, steps=14):
+    """A smooth curve from p0, heading along d0, to p1, arriving from the d1 side."""
+    a = (p0[0] + d0[0] * 12, p0[1] + d0[1] * 12)
+    b = (p1[0] + d1[0] * 12, p1[1] + d1[1] * 12)
+    points = []
+    for i in range(steps + 1):
+        t = i / steps
+        k = ((1 - t) ** 3, 3 * t * (1 - t) ** 2, 3 * t * t * (1 - t), t ** 3)
+        points.append(tuple(k[0] * p0[j] + k[1] * a[j] + k[2] * b[j] + k[3] * p1[j] for j in (0, 1)))
+    return points
+
+
+def _stroke(surf, points, w0, w1):
+    """A root along `points`, its width going from w0 to w1, shaded below and lit on top."""
+    def widths():
+        for i, (x, y) in enumerate(points):
+            yield x, y, w0 + (w1 - w0) * i / max(1, len(points) - 1)
+
+    def blob(x, y, w, color):
+        w = max(1, round(w))
+        surf.fill(color, (math.floor(x - w / 2), math.floor(y - w / 2), w, w))
+
+    dense = []
+    spots = list(widths())
+    for (x0, y0, a), (x1, y1, b) in zip(spots, spots[1:]):
+        n = max(1, math.ceil(max(abs(x1 - x0), abs(y1 - y0))))
+        dense += [(x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n, a + (b - a) * i / n) for i in range(n + 1)]
+    for x, y, w in dense:
+        blob(x + 1, y + 1, w, ROOT_DARK)
+    for x, y, w in dense:
+        blob(x, y, w, ROOT)
+    for x, y, w in dense:
+        if w >= 2.5:
+            blob(x - 1, y - 1, 1, ROOT_LIGHT)
+
+
+def _draw_roots(surf, rng, roots, under_grass):
+    def width(thick):
+        return 4 if thick else 2
+
+    ends = []
+    for side, along, thick in roots:
+        point, heading = _edge_point(side, along)
+        if side == N and under_grass:
+            point = (along, 6)  # starts below the grass
+        ends.append((point, heading, width(thick)))
+    p0, d0, w0 = ends[0]
+    if len(ends) == 1:  # the tip
+        p1 = (TILE / 2 + rng.uniform(-5, 5), TILE / 2 + rng.uniform(-2, 6))
+        main, w1 = _curve(p0, d0, p1, (0, 0)), 1
+    else:
+        p1, d1, w1 = ends[1]
+        main = _curve(p0, d0, p1, d1)
+    for _ in range(rng.randint(1, 3)):  # hair roots
+        x, y = main[rng.randrange(3, len(main) - 2)]
+        side, length = rng.choice((-1, 1)), rng.uniform(5, 9)
+        hair = [(x, y), (x + side * length * 0.6, y + length * 0.3), (x + side * length, y + length * 0.9)]
+        _stroke(surf, hair, 1, 1)
+    for point, heading, w in ends[2:]:  # side branches leave from the middle of the main root
+        _stroke(surf, _curve(point, heading, main[len(main) // 2], (0, 0)), w, w)
+    _stroke(surf, main, w0, w1)
+
+
+def _draw_root_stub(surf, rng, side, along, thick):
+    """The frayed end of a root that was dug through, sticking out into the open cell."""
+    (x, y), (dx, dy) = _edge_point(side, along)
+    for _ in range(3 if thick else 2):
+        length, spread = rng.uniform(4, 9), rng.uniform(-3, 3)
+        tip = (x + dx * length + dy * spread, y + dy * length + dx * spread + abs(dx) * 2)  # sideways ones droop
+        _stroke(surf, [(x, y), (x + dx * length / 2, y + dy * length / 2), tip], 2 if thick else 1, 1)
+
+
+def _draw_ivy(surf, is_open, side, lo, hi, variant):
+    """Ivy along one face of a tile. The open cell outside that face draws the same strand, shifted over
+    by a tile, so leaves can hang past the edge."""
+    rng = random.Random(variant * 13 + side)
+    start = 0 if lo else rng.randint(2, 5)
+    end = TILE if hi else rng.randint(18, 26)
+    sway = rng.choice((-1.5, 1.5))
+    shift = TILE if is_open else 0
+
+    def at(along, depth):  # depth: px inside the face, negative outside
+        if side == W:
+            return depth + shift, along
+        if side == E:
+            return TILE - 1 - depth - shift, along
+        return along, TILE - 1 - depth - shift
+
+    # Level with IVY_DEPTH at both ends of the tile, so strands meet
+    stem = [at(t, IVY_DEPTH + sway * math.sin(t * math.tau / TILE)) for t in range(start, end + 1, 2)]
+    pygame.draw.lines(surf, VINE_DARK, False, [(x + 1, y + 1) for x, y in stem], 1)
+    pygame.draw.lines(surf, VINE, False, stem, 1)
+    out = rng.choice((True, False))
+    for t in range(4, TILE - 2, 5):  # clear of the tile's ends, where the next tile would cut leaves off
+        if start <= t <= end:
+            depth = IVY_DEPTH + (-rng.uniform(3, 6) if out else rng.uniform(2, 4))
+            x, y = (round(v) for v in at(t, depth))
+            color = rng.choice((LEAF, LEAF, VINE, GRASS_MID))
+            pygame.draw.polygon(surf, VINE_DARK, [(x - 3, y - 1), (x, y - 3), (x + 3, y - 1), (x, y + 4)])
+            pygame.draw.polygon(surf, color, [(x - 2, y - 1), (x, y - 2), (x + 2, y - 1), (x, y + 2)])
+            out = not out
+
+
+# --------------------------------------------------------- buried details
+def _buried_pictures(detail, seed) -> tuple[pygame.Surface, pygame.Surface]:
+    """A detail's whole picture, and its mirror image."""
+    w, h = detail.size
+    surf = pygame.Surface((w * TILE, h * TILE), pygame.SRCALPHA)
+    detail.paint(surf, random.Random(5000 + seed))
+    return surf, pygame.transform.flip(surf, True, False)
+
+
+def _set_in_dirt(surf, color):
+    """Put a dark outline behind everything painted so far, so it looks pressed into the dirt."""
+    outline = pygame.mask.from_surface(surf).to_surface(setcolor=color, unsetcolor=(0, 0, 0, 0))
+    painted = surf.copy()
+    for offset in ((-1, 0), (1, 0), (0, -1), (0, 1), (1, 1)):
+        surf.blit(outline, offset)
+    surf.blit(painted, (0, 0))
+
+
+def _paint_ammonite(surf, rng):
+    cx, cy = surf.get_width() / 2, surf.get_height() / 2
+    turns, steps = 2.6, 240
+    for i in range(steps + 1):  # from the middle outwards, so each coil overlaps the one inside it
+        t = i / steps
+        angle, r = t * turns * math.tau, 2 + 17 * t
+        x, y = cx + math.cos(angle) * r, cy + math.sin(angle) * r
+        size = 1.5 + 3.5 * t
+        pygame.draw.circle(surf, BONE, (x, y), size)
+        if i % 8 == 0 and t > 0.25:  # ribs across the shell
+            dx, dy = math.cos(angle), math.sin(angle)
+            pygame.draw.line(surf, BONE_DARK, (x - dx * size * 0.5, y - dy * size * 0.5), (x + dx * size, y + dy * size))
+    for i in range(0, steps, 2):  # the groove between the coils
+        t = i / steps
+        angle, r = t * turns * math.tau, 2 + 17 * t - (1.5 + 3.5 * t)
+        if t > 0.35:
+            surf.set_at((round(cx + math.cos(angle) * r), round(cy + math.sin(angle) * r)), BONE_DARK)
+    _set_in_dirt(surf, BONE_DARK)
+
+
+def _paint_skeleton(surf, rng):
+    """A small long-tailed reptile lying on its side."""
+    def spine(t):
+        return 24 + t * 64, 24 - math.sin(t * math.pi * 1.3) * 7 + t * 8
+
+    for i in range(6):  # ribs
+        x, y = spine(0.14 + i * 0.07)
+        length = (13, 17, 19, 18, 15, 10)[i]
+        pygame.draw.lines(surf, BONE, False, [(x, y), (x + 3, y + length * 0.45), (x + 1, y + length * 0.8), (x - 3, y + length)], 2)
+    for t, reach in ((0.1, -3), (0.62, 4)):  # legs
+        x, y = spine(t)
+        pygame.draw.lines(surf, BONE, False, [(x, y), (x + reach, y + 13), (x + reach - 5, y + 23)], 2)
+        for toe in (-5, -2, 1):
+            pygame.draw.line(surf, BONE, (x + reach - 5, y + 23), (x + reach - 5 + toe, y + 27))
+    for i in range(17):  # vertebrae, smaller towards the tail
+        t = i / 16
+        x, y = spine(t)
+        size = 4 if t < 0.6 else 3 if t < 0.85 else 2
+        surf.fill(BONE_LIGHT if i % 2 else BONE, (round(x - size / 2), round(y - size / 2), size, size))
+    pygame.draw.ellipse(surf, BONE, (11, 16, 16, 11))  # skull and jaws
+    pygame.draw.polygon(surf, BONE, [(14, 18), (4, 24), (5, 27), (18, 26)])
+    pygame.draw.line(surf, BONE, (8, 31), (21, 27), 2)
+    _set_in_dirt(surf, BONE_DARK)
+    pygame.draw.circle(surf, BONE_DARK, (18, 21), 2)
+
+
+def _paint_bone(surf, rng):
+    a, b = (14, 20), (50, 12)
+    pygame.draw.line(surf, BONE, a, b, 5)
+    for x, y, side in ((*a, -1), (*b, 1)):  # knobs at both ends
+        pygame.draw.circle(surf, BONE, (x + side, y - 3), 4)
+        pygame.draw.circle(surf, BONE, (x + side * 2, y + 3), 4)
+    pygame.draw.line(surf, BONE_LIGHT, (a[0] + 4, a[1] - 3), (b[0] - 4, b[1] - 1))
+    _set_in_dirt(surf, BONE_DARK)
+
+
+def _paint_rocks(surf, rng):
+    """A few rounded rocks, browner and rougher than stone tiles and smoother than boulders."""
+    w, h = surf.get_size()
+    big = h * 0.3
+    spots = [(w * 0.42, h * 0.45, big), (w * 0.72, h * 0.64, big * 0.62), (w * 0.2, h * 0.74, big * 0.45),
+             (w * 0.7, h * 0.25, big * 0.35)]
+    for x, y, r in spots:
+        points = [(x + math.cos(a) * r * 1.2 * k, y + math.sin(a) * r * 0.9 * k)
+                  for i in range(9) for a, k in ((i * math.tau / 9, rng.uniform(0.85, 1.08)),)]
+        pygame.draw.polygon(surf, ROCK, points)
+        lit = [(x + (px - x) * 0.8, y + (py - y) * 0.8) for px, py in points[4:8]]  # upper left
+        pygame.draw.lines(surf, ROCK_LIGHT, False, lit, 2)
+        for _ in range(int(r / 3)):
+            surf.fill(ROCK_DARK, (round(x + rng.uniform(-0.5, 0.6) * r), round(y + rng.uniform(-0.1, 0.5) * r), 2, 1))
+    _set_in_dirt(surf, ROCK_DARK)
+
+
+def _paint_band(surf, rng):
+    """Wavy streaks of darker soil, thinning out at both ends."""
+    w = surf.get_width()
+    for middle, thickness, lo, hi in ((11, 8, 0.0, 0.85), (23, 5, 0.2, 1.0)):
+        phase = rng.uniform(0, math.tau)
+        for x in range(int(w * lo), int(w * hi)):
+            t = (x - w * lo) / (w * (hi - lo))
+            half = thickness / 2 * max(0.0, math.sin(t * math.pi)) ** 0.6 + rng.uniform(-0.5, 0.5)
+            y = middle + math.sin(x * 0.06 + phase) * 3
+            if half > 0.5:
+                surf.fill(SOIL_BAND, (x, round(y - half), 1, round(half * 2)))
+
+
+@dataclass(frozen=True)
+class BuriedDetail:
+    size: tuple      # tiles wide, tiles high
+    paint: Callable  # draws it on a transparent surface of that size
+    weight: float    # how common it is next to the others
+
+
+BURIED = (
+    BuriedDetail((2, 2), _paint_ammonite, 1),
+    BuriedDetail((3, 2), _paint_skeleton, 1.5),
+    BuriedDetail((2, 1), _paint_bone, 1.3),
+    BuriedDetail((2, 2), _paint_rocks, 1.5),
+    BuriedDetail((3, 2), _paint_rocks, 1.5),
+    BuriedDetail((4, 1), _paint_band, 2),
+    BuriedDetail((5, 1), _paint_band, 2),
+)

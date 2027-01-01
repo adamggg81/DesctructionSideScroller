@@ -26,6 +26,8 @@ NO_ORE, COPPER, GOLD, CRYSTAL = 0, 1, 2, 3
 FLORA_TOP_MASK = 3
 GRASS, MOSS = 1, 2
 FLORA_VINE = 4
+# Ivy creeping along an open side or the underside. Strands join up with the same face next door.
+FLORA_IVY_W, FLORA_IVY_E, FLORA_IVY_S = 8, 16, 32
 
 
 @dataclass(frozen=True)

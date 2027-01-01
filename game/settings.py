@@ -437,6 +437,14 @@ ORE_VEINS = 140           # mineral clusters per level: copper (shallow), gold, 
 GRASS_CHANCE = 0.85       # dirt tops open to the cave when the level is made that grow grass
 MOSS_CHANCE = 0.35        # same for stone tops, with patchy moss
 VINE_CHANCE = 0.2         # dirt or stone ceilings with a vine hanging from them
+BURIED_DETAILS = 90       # fossils, bones, rocks and dark soil bands per level, each spanning several dirt tiles
+BURIED_SPACING = 3        # tiles kept clear between any two of them
+BURIED_REPEAT_SPACING = 12  # the same between two of one kind
+ROOT_CHANCE = 0.3         # grassy dirt tiles that send a root down into the dirt below
+ROOT_LENGTH = (3, 8)      # tiles a root runs through, before its side branches
+ROOT_BRANCH_CHANCE = 0.3  # chance per tile that a root puts out a shorter side branch
+IVY_CHANCE = 0.25         # dirt wall tops and ceilings where a strand of ivy starts creeping
+IVY_LENGTH = (2, 7)       # most tile faces a strand of ivy covers. It stops early at the foot of a wall
 
 # ---------------------------------------------------------------------- music
 MUSIC_VOLUME = 0.6          # 0-1. M mutes and unmutes in game

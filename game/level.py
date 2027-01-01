@@ -7,18 +7,22 @@ import pygame
 
 from .liquid import LAVA, WATER, Liquid, contacts
 from .settings import (
+    BURIED_DETAILS, BURIED_REPEAT_SPACING, BURIED_SPACING,
     CHASM_BRIDGE, CHASM_DEPTH, CHASM_LAVA_DIFFICULTY, CHASM_LIQUID_DEPTH, CHASM_POOL_SPACING, CHASM_SAFE_RADIUS,
-    CHASM_SPACING, CHASM_WIDTH, CHASMS, DIFFICULTY, GRASS_CHANCE, LAVA_POCKET_DEPTH, LAVA_POCKET_ROCK, LAVA_POCKET_WIDTH, LAVA_POCKETS_MAX,
+    CHASM_SPACING, CHASM_WIDTH, CHASMS, DIFFICULTY, GRASS_CHANCE, IVY_CHANCE, IVY_LENGTH, LAVA_POCKET_DEPTH, LAVA_POCKET_ROCK, LAVA_POCKET_WIDTH, LAVA_POCKETS_MAX,
     LAVA_POCKETS_MIN, LAVA_POOL_DEPTH,
     LAVA_POOL_SPACING, LAVA_POOL_WIDTH, LAVA_POOLS, LAVA_SAFE_RADIUS, LAVA_STONE_MIN,
     LEVEL_COLS, LEVEL_ROOMS_H, LEVEL_ROOMS_W, LEVEL_ROWS, MOSS_CHANCE, ORE_VEINS,
+    ROOT_BRANCH_CHANCE, ROOT_CHANCE, ROOT_LENGTH,
     SPIKE_PIT_MAX_WIDTH, SPIKE_PITS, SPIKE_SAFE_RADIUS, SPIKE_SPACING, TILE, TNT_BURIED, TNT_ON_FLOOR,
     TNT_SAFE_RADIUS, TNT_SPACING, VINE_CHANCE, WATER_POOL_DEPTH, WATER_POOL_SPACING, WATER_POOL_WIDTH, WATER_POOLS,
     WATER_SAFE_RADIUS, WOOD_CLUMP_HEIGHT, WOOD_CLUMP_WIDTH, WOOD_PERCENT,
 )
-from .tile_art import BASE_VARIANTS, EMPTY_VARIANTS, NEIGHBOURS, TileArt
+from .tile_art import (
+    BASE_VARIANTS, BURIED, EMPTY_VARIANTS, GROWTH_VARIANTS, NEIGHBOURS, ROOT_CROSSINGS, E, N, S, TileArt, W,
+)
 from .tiles import (  # noqa: F401  (tile ids and TILE_TYPES are imported from here by other modules)
-    COPPER, CRYSTAL, DIRT, EMPTY, FLORA_TOP_MASK, FLORA_VINE, GOLD, GRASS, METAL, MOSS, NO_ORE, STONE,
+    COPPER, CRYSTAL, DIRT, EMPTY, FLORA_IVY_E, FLORA_IVY_S, FLORA_IVY_W, FLORA_TOP_MASK, FLORA_VINE, GOLD, GRASS, METAL, MOSS, NO_ORE, STONE,
     TILE_TYPES, TNT, WOOD, TileType,
 )
 
@@ -27,6 +31,9 @@ TUNNEL_HEIGHT = 4      # side tunnels: room for a 2-tall player to hop 1-tile st
 STAIR_RISE = 2         # each staircase step is one full jump high
 STAIR_HEADROOM = 5     # open rows above each step: 2 (player) + 2 (jump) + 1 spare
 EXIT_W, EXIT_H = 2, 3  # exit door size, in tiles (wide, tall)
+ROOT_THICK = 4         # a thick root's bits in Level.roots are the N, S, W, E side bits shifted by this
+ROOT_STEPS = ((0, 1, S, N), (-1, 0, W, E), (1, 0, E, W))  # ways a root grows: step, side it leaves by, side it enters by
+IVY_SIDES = ((FLORA_IVY_W, W, -1, 0), (FLORA_IVY_E, E, 1, 0), (FLORA_IVY_S, S, 0, 1))  # flag, side, step out of that side
 PIT_HEADROOM = 3       # open rows above a spike pit or pool and its lips, so it can be jumped over
 
 
@@ -72,11 +79,11 @@ class Level:
         level.mole_tunnels = set()
         level.rooms, level.links, level.stair_steps = [], [], set()
         veins = ORE_VEINS * level.cols * level.rows // (LEVEL_COLS * LEVEL_ROWS)  # same density
+        level.water_tiles = layout.water_tiles
+        level.lava_tiles = layout.lava_tiles
         level._decorate(random.Random(0x5EED), veins)
         level._keys = [[None] * level.cols for _ in range(level.rows)]
         level._art = _shared_art()
-        level.water_tiles = layout.water_tiles
-        level.lava_tiles = layout.lava_tiles
         level._fill_liquids()
         return level
 
@@ -139,7 +146,8 @@ class Level:
         if self.in_bounds(col, row) and self.grid[row][col] != tile:
             self.grid[row][col] = tile
             if tile == EMPTY:
-                self.ore[row][col] = self.flora[row][col] = 0
+                self.ore[row][col] = self.flora[row][col] = self.roots[row][col] = 0
+                self.buried[row][col] = None
             self._invalidate(col, row)
             if move_liquids:
                 for liquid in self.liquids:
@@ -298,8 +306,8 @@ class Level:
         self._place_wood(random.Random(self.seed ^ 0x300D))
 
     def _decorate(self, rng: random.Random, veins: int = ORE_VEINS):
-        """Cosmetic only: mineral deposits inside destructible tiles, and grass, moss and vines
-        on faces that are open at the start. Faces opened later by digging stay bare."""
+        """Cosmetic only: mineral deposits inside destructible tiles, roots and buried things in the dirt,
+        and grass, moss, vines and ivy on faces that are open at the start. Faces opened later by digging stay bare."""
         cols, rows, g = self.cols, self.rows, self.grid
         self.ore = [[NO_ORE] * cols for _ in range(rows)]
         self.flora = [[0] * cols for _ in range(rows)]
@@ -331,6 +339,106 @@ class Level:
                         self.flora[row][col] = MOSS
                 if g[row + 1][col] == EMPTY and rng.random() < VINE_CHANCE:
                     self.flora[row][col] |= FLORA_VINE
+        self._grow_roots(rng)
+        self._grow_ivy(rng)
+        self._bury_details(rng)
+
+    def _grow_roots(self, rng: random.Random):
+        """Roots wander down from grassy tiles through plain dirt. `roots` holds the sides each tile's
+        root crosses, so the tiles on both sides of an edge draw it joined up."""
+        self.roots = [[0] * self.cols for _ in range(self.rows)]
+
+        def free(col, row):  # ore tiles are left alone, so the ore stays easy to spot
+            return (1 <= col < self.cols - 1 and 1 <= row < self.rows - 1 and self.grid[row][col] == DIRT
+                    and not self.ore[row][col] and not self.roots[row][col])
+
+        for row in range(1, self.rows - 1):
+            for col in range(1, self.cols - 1):
+                if (self.flora[row][col] & FLORA_TOP_MASK != GRASS or not free(col, row)
+                        or not free(col, row + 1) or rng.random() >= ROOT_CHANCE):
+                    continue
+                self.roots[row][col] = N | N << ROOT_THICK
+                tips = [(col, row, rng.randint(*ROOT_LENGTH) - 1, True)]  # cell, tiles left to grow, thick?
+                while tips:
+                    c, r, left, thick = tips.pop()
+                    ways = [way for way in ROOT_STEPS if free(c + way[0], r + way[1])]
+                    if left <= 0 or not ways:
+                        continue
+                    way = rng.choices(ways, weights=[3 if w[1] else 1 for w in ways])[0]
+                    for i, (dc, dr, leave, enter) in enumerate([way] + [w for w in ways if w is not way]):
+                        if i and (left < 2 or rng.random() >= ROOT_BRANCH_CHANCE):
+                            continue
+                        wide = thick and not i and left > 2
+                        self.roots[r][c] |= leave | (leave << ROOT_THICK if wide else 0)
+                        self.roots[r + dr][c + dc] |= enter | (enter << ROOT_THICK if wide else 0)
+                        tips.append((c + dc, r + dr, left // 2 if i else left - 1, wide))
+
+    def _bury_details(self, rng: random.Random):
+        """Fossils, rocks and the like, in patches of plain dirt big enough for the whole thing. `buried`
+        holds which piece of which one each tile shows: (index in BURIED, mirrored, column, row)."""
+        self.buried = [[None] * self.cols for _ in range(self.rows)]
+        placed = []  # (kind, x, y) of the middle of each
+
+        def plain(col, row):
+            return (self.grid[row][col] == DIRT
+                    and not (self.ore[row][col] or self.roots[row][col] or self.flora[row][col]))
+
+        count = round(BURIED_DETAILS * self.cols * self.rows / (LEVEL_COLS * LEVEL_ROWS))  # same density in test levels
+        for _ in range(count):
+            kind = rng.choices(range(len(BURIED)), weights=[detail.weight for detail in BURIED])[0]
+            w, h = BURIED[kind].size
+            if w > self.cols - 2 or h > self.rows - 2:
+                continue
+            for _ in range(40):  # tries to find a spot
+                col, row = rng.randint(1, self.cols - 1 - w), rng.randint(1, self.rows - 1 - h)
+                x, y = col + w / 2, row + h / 2
+                if not all(plain(c, r) for r in range(row, row + h) for c in range(col, col + w)):
+                    continue
+                if any(abs(x - px) < (w + BURIED[k].size[0]) / 2 + gap and abs(y - py) < (h + BURIED[k].size[1]) / 2 + gap
+                       for k, px, py in placed
+                       for gap in (BURIED_REPEAT_SPACING if k == kind else BURIED_SPACING,)):
+                    continue
+                mirrored = rng.random() < 0.5
+                for r in range(h):
+                    for c in range(w):
+                        self.buried[row + r][col + c] = (kind, mirrored, c, r)
+                placed.append((kind, x, y))
+                break
+
+    def _grow_ivy(self, rng: random.Random):
+        """Ivy creeps down walls, round under overhangs and along ceilings."""
+        lava = set(self.lava_tiles)
+        step = {flag: (dc, dr) for flag, _, dc, dr in IVY_SIDES}
+
+        def bare(col, row, flag):  # can ivy grow on this face?
+            dc, dr = step[flag]
+            return (1 <= col < self.cols - 1 and 1 <= row < self.rows - 1 and self.grid[row][col] in (DIRT, STONE)
+                    and self.grid[row + dr][col + dc] == EMPTY and (col + dc, row + dr) not in lava
+                    and not self.flora[row][col] & flag)
+
+        for row in range(1, self.rows - 1):
+            for col in range(1, self.cols - 1):
+                if self.grid[row][col] != DIRT:
+                    continue
+                for flag in step:
+                    if not bare(col, row, flag):
+                        continue
+                    if flag != FLORA_IVY_S and bare(col, row - 1, flag):
+                        continue  # partway down a wall: strands start at the top
+                    if rng.random() >= (IVY_CHANCE / 3 if flag == FLORA_IVY_S else IVY_CHANCE):
+                        continue  # every ceiling tile is a possible start, so each is less likely
+                    c, r, face = col, row, flag
+                    along = -1 if flag == FLORA_IVY_E else 1 if flag == FLORA_IVY_W else rng.choice((-1, 1))
+                    for _ in range(rng.randint(*IVY_LENGTH)):
+                        self.flora[r][c] |= face
+                        if face == FLORA_IVY_S:
+                            c += along
+                        elif bare(c, r, FLORA_IVY_S):  # the foot of an overhang: carry on underneath
+                            face = FLORA_IVY_S
+                        else:
+                            r += 1
+                        if not bare(c, r, face):
+                            break
 
     def _carve_pits(self, rng, start) -> list[tuple[int, int]]:
         """Dig spike pits into flat stretches of floor: 1 tile deep and 1 to SPIKE_PIT_MAX_WIDTH
@@ -707,7 +815,7 @@ class Level:
                     mask |= bit
             top = self.flora[row][col] & FLORA_TOP_MASK if not mask & 1 else 0
             variant = 0 if tile == METAL else self._variant(col, row) % BASE_VARIANTS
-            return tile, variant, self.ore[row][col], mask, top
+            return tile, variant, self.ore[row][col], mask, top, self.buried[row][col], self._growth(col, row)
 
         n, s, w, e = solid(col, row - 1), solid(col, row + 1), solid(col - 1, row), solid(col + 1, row)
         left, right = self.get(col - 1, row), self.get(col + 1, row)
@@ -721,7 +829,61 @@ class Level:
             if grass:  # the tile below has a rounded corner where its side is open too
                 trim = (not solid(col - 1, row + 1), not solid(col + 1, row + 1))
         vine = n and row > 0 and bool(self.flora[row - 1][col] & FLORA_VINE)
-        return EMPTY, self._variant(col, row) % EMPTY_VARIANTS, fillets, grass, trim, vine
+        return (EMPTY, self._variant(col, row) % EMPTY_VARIANTS, fillets, grass, trim, vine,
+                self._growth_reaching_in(col, row))
+
+    def _growth(self, col: int, row: int) -> tuple:
+        """The roots and ivy on a solid tile, for its art key: () for none, else
+        (variation, ((side, crossing, thick), ...), (ivy strand, ...))."""
+        roots = self.roots[row][col]
+        crossings = tuple((side, self._root_crossing(col, row, side), bool(roots & side << ROOT_THICK))
+                          for side in (N, S, W, E) if roots & side)
+        ivy = tuple(filter(None, (self._ivy_strand(col, row, flag) for flag, *_ in IVY_SIDES)))
+        if not crossings and not ivy:
+            return ()
+        return (self._variant(col, row) % GROWTH_VARIANTS if crossings else 0), crossings, ivy
+
+    def _growth_reaching_in(self, col: int, row: int) -> tuple:
+        """The same for an open cell: cut ends of roots that ran through it before it was dug out, and
+        the leaves of ivy on the tiles around it."""
+        stubs = []
+        for dc, dr, side, back in ((0, -1, N, S), (0, 1, S, N), (-1, 0, W, E), (1, 0, E, W)):
+            c, r = col + dc, row + dr
+            if not self.in_bounds(c, r) or not self.roots[r][c] & back:
+                continue
+            if side == S and self.flora[r][c] & FLORA_TOP_MASK:
+                continue  # not cut: this is where the root starts, under the grass
+            stubs.append((side, self._root_crossing(c, r, back), bool(self.roots[r][c] & back << ROOT_THICK)))
+        ivy = tuple(filter(None, (self._ivy_strand(col - dc, row - dr, flag) for flag, _, dc, dr in IVY_SIDES)))
+        if not stubs and not ivy:
+            return ()
+        return (self._variant(col, row) % GROWTH_VARIANTS if stubs else 0), tuple(stubs), ivy
+
+    def _root_crossing(self, col: int, row: int, side: int) -> int:
+        """How far along an edge a root crosses it. Both tiles sharing the edge get the same answer."""
+        x = col * 2 + (side == E) - (side == W)
+        y = row * 2 + (side == S) - (side == N)
+        return ROOT_CROSSINGS[self._variant(x, y) % len(ROOT_CROSSINGS)]
+
+    def _ivy_strand(self, col: int, row: int, flag: int) -> tuple | None:
+        """(side, joined at its top or left end, joined at its bottom or right end, variation) for the ivy
+        on one face of a tile, or None if there's none showing."""
+        def showing(c, r, f):
+            if not self.in_bounds(c, r) or not self.flora[r][c] & f:
+                return False
+            dc, dr = next((dc, dr) for other, _, dc, dr in IVY_SIDES if other == f)
+            return self.get(c + dc, r + dr) not in TILE_TYPES
+
+        if not showing(col, row, flag):
+            return None
+        if flag == FLORA_IVY_S:  # a strand also joins the one round the corner of its own tile
+            lo = showing(col - 1, row, flag) or showing(col, row, FLORA_IVY_W)
+            hi = showing(col + 1, row, flag) or showing(col, row, FLORA_IVY_E)
+        else:
+            lo = showing(col, row - 1, flag)
+            hi = showing(col, row + 1, flag) or showing(col, row, FLORA_IVY_S)
+        side = next(side for other, side, *_ in IVY_SIDES if other == flag)
+        return side, lo, hi, self._variant(col, row) % GROWTH_VARIANTS
 
     def picture(self, col: int, row: int) -> tuple[tuple, pygame.Surface]:
         """A cell's cached picture, and the key it's cached by."""
