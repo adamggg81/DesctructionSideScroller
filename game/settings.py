@@ -448,7 +448,7 @@ SFX_HEARING_RANGE = 1400.0  # px: effects fade with distance from the player, si
 # ---------------------------------------------------------------------- colors
 CAVE_BG = (42, 30, 24)
 TEXT_COLOR = (240, 240, 240)
-EXIT_COLOR = (240, 200, 40)  # the yellow exit door
+WIN_COLOR = (240, 200, 40)  # the "LEVEL COMPLETE" banner
 
 # ------------------------------------------------------------------ difficulty limit
 # The highest difficulty where anything still changes, found from the ramps. PageUp stops here.

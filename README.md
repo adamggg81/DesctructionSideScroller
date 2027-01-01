@@ -26,7 +26,7 @@ To start in a particular random level, pass the seed shown on the HUD: `.venv\Sc
 - **Shift**: crouch (only on the ground). Moving while crouched crawls at about a third of running speed (`CROUCH_SPEED`), slower than any enemy chases. Crouching halves your height from 64px to 32px (`PLAYER_CROUCH_HEIGHT`), low enough to duck under skeleton arrows and fit through 1-tile tunnels, including the ones moles dig. If there's no room to stand up when you let go, you stay crouched until there is, and can't jump or climb a ladder. You can't push TNT while crouched. Standing up into a ceiling spike hurts
 - **J** or **left mouse**: swing the sword top-to-bottom in the direction you face. It reaches both tiles beside you but breaks only one per swing: the upper one first, then the lower. Crouching flips that to lower first, and under a low ceiling only the lower one. Hold **W** to strike up or **S** to strike down. Enemies are hit up to 1.5 tiles away (`STRIKE_REACH` sideways, `STRIKE_VERTICAL_REACH` up and down), but never through a solid tile (a sideways strike hits a low wall rather than the enemy standing behind it, though an enemy on top of the wall can be hit), and tiles only break when right next to you
 - **Right mouse**: place a ladder (see below)
-- **W / Up** while standing in the yellow exit door: win the level
+- **W / Up** while standing in the arched stone exit door: win the level
 - **G**: toggle the grid overlay (also shows water currents)
 - **M**: mute / unmute the music
 - **R**: generate a new level (in a test level: restart it)
@@ -80,7 +80,7 @@ The map legend is at the top of `game/test_levels.py`: one character per tile (`
 
 ## Winning
 
-Each level has a yellow exit door, 2 tiles wide and 3 tall, standing on the floor of one of the cave rooms farthest from the start (a random pick from the farthest quarter). Stand in it and press **W** or **Up** to complete the level, then **R** for a new one. The two tiles under the door are always metal, so its floor can't be broken.
+Each level has an arched stone exit door, 2 tiles wide and 3 tall, standing on the floor of one of the cave rooms farthest from the start (a random pick from the farthest quarter). Stand in it and press **W** or **Up** to complete the level, then **R** for a new one. The two tiles under the door are always metal, so its floor can't be broken.
 
 For debugging, the HUD shows the door's tile position (its top-left cell) and how far it is from you: tiles right/left, and tiles up/down from your feet to the door's floor.
 
