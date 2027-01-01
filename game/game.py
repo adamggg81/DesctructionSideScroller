@@ -573,17 +573,27 @@ class Game:
             self.ladders_left -= 1
 
     def check_enemy_contact(self):
-        """Stomp enemies by landing on them; any other touch hurts the player."""
+        """Stomp enemies by landing on them, or when they jump up into the player's feet; any other
+        touch hurts the player."""
         player = self.player
         if player.dead:
             return
+        # A fast fall sinks the feet into an enemy, and if it survives the stomp (a cannon), the bounce can take
+        # a few frames to get clear of it. That isn't a new touch
+        player.bouncing_off = [e for e in player.bouncing_off
+                               if player.vel.y < 0 and player.rect.colliderect(e.rect)]
         for enemy in self.enemies:
-            if not enemy.alive or not player.rect.colliderect(enemy.rect):
+            if not enemy.alive or enemy in player.bouncing_off or not player.rect.colliderect(enemy.rect):
                 continue
-            falling_onto = player.vel.y > 0 and player.prev_bottom <= enemy.rect.top + STOMP_TOLERANCE
-            if enemy.STOMPABLE and falling_onto:
+            # Standing still, vel.y flickers between 0 and a bit of gravity, so 0 has to count as well
+            rising = enemy.prev_rect.top - enemy.rect.top > player.prev_bottom - player.rect.bottom
+            closing = player.vel.y >= 0 or rising  # rising: faster than the player is, if they just jumped
+            feet_above = (player.prev_bottom <= enemy.prev_rect.top  # however far it rose this frame
+                          or player.prev_bottom <= enemy.rect.top + STOMP_TOLERANCE)
+            if enemy.STOMPABLE and closing and feet_above:
                 enemy.take_damage(1)
                 player.bounce()
+                player.bouncing_off.append(enemy)
                 self.camera.add_shake(3)
             else:
                 if player.hurt(enemy.CONTACT_DAMAGE, enemy.rect.centerx):

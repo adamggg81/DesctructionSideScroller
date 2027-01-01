@@ -35,7 +35,7 @@ SKELETON_ROOM_CHANCE = Ramp(0.2, 0.4, since=2, until=5)    # each kind is rolled
 FROG_ROOM_CHANCE = Ramp(0.2, 0.4, until=5)
 FROG_WATER_ROOM_CHANCE = Ramp(0.45, 0.85, until=5)  # instead, if there's a pool nearby (FROG_WATER_ROOM_RANGE)
 BAT_ROOM_CHANCE = Ramp(0.25, 0.5, until=5)
-CANNON_ROOM_CHANCE = Ramp(0.15, 0.3, since=2, until=5)
+CANNON_ROOM_CHANCE = Ramp(0.3, 0.3, since=5, until=5)
 MINER_ROOM_CHANCE = Ramp(0.15, 0.3, since=3, until=5)
 MOLES = Ramp(10, 30, until=5)                     # per level (rounded), each sealed in solid rock. Fewer if they don't fit
 LAVA_POOLS = Ramp(2, 6, since=3, until=5)         # pools dug into cave floors per level (rounded; fewer if they don't

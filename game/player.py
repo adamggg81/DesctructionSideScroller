@@ -75,6 +75,7 @@ class Player:
         self.was_hurt = False    # set when a hit lands (for its sound); the game clears it
         self.stun = 0.0
         self.prev_bottom = self.rect.bottom  # used to tell a stomp from a side hit
+        self.bouncing_off = []   # enemies just stomped, until clear of them; the game keeps this up to date
         self.prev_rect = self.rect.copy()    # where it was last frame: which side it touched a spike from
         self.anim_time = 0.0
         self.walk_phase = 0.0
