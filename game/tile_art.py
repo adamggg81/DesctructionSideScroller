@@ -36,7 +36,10 @@ GROWTH_VARIANTS = 4           # root and ivy shape variations
 ROOT_CROSSINGS = (11, 16, 21)  # px along a tile's edge where a root can cross it
 IVY_DEPTH = 4                 # px inside the tile's face that ivy stems run
 
-BASE_VARIANTS = 3   # texture variations per destructible tile type
+BASE_VARIANTS = 3   # texture variations per destructible tile type...
+DIRT_VARIANTS = 10  # ...except dirt, which there's the most of
+# The dirt textures to pick from. Ordinary ones (0-4) come up more, as the others are easier to spot repeating
+DIRT_PICKS = (0, 1, 2, 3, 4) * 3 + (5, 6, 7, 8, 9)
 EMPTY_VARIANTS = 4  # backdrop variations (also pick grass and vine layouts)
 
 RIM = {DIRT: (82, 54, 32), STONE: (70, 70, 80), WOOD: (69, 48, 30), METAL: (56, 64, 80)}
@@ -59,7 +62,7 @@ ORE_COLORS = {  # base, light, dark
 
 class TileArt:
     def __init__(self):
-        self.base = {t: [_base_texture(t, v) for v in range(BASE_VARIANTS)] for t in TILE_TYPES}
+        self.base = {t: [_base_texture(t, v) for v in range(DIRT_VARIANTS if t == DIRT else BASE_VARIANTS)] for t in TILE_TYPES}
         self.backdrop = [_backdrop(v) for v in range(EMPTY_VARIANTS)]
         self.buried = [_buried_pictures(detail, i) for i, detail in enumerate(BURIED)]
         self.cache = {}
@@ -216,10 +219,37 @@ def _base_texture(tile, variant) -> pygame.Surface:
     surf = pygame.Surface((TILE, TILE))
     if tile == DIRT:
         surf.fill(TILE_TYPES[DIRT].color)
-        for _ in range(14):
+        # Variants 0-4 are ordinary dirt, from speckled to nearly bare. The rest each have something extra.
+        for _ in range(6 if variant in (3, 4) else 14):
             shade = rng.choice(((110, 74, 46), (156, 112, 74)))
             surf.fill(shade, (rng.randrange(TILE - 3), rng.randrange(TILE - 3), 3, 3))
-        for _ in range(rng.randint(0, 2)):  # a pebble or two
+        pebbles = rng.randint(0, 2)
+        if variant == 5:  # gravel
+            pebbles = 9
+        elif variant == 6:  # clods of darker soil
+            for _ in range(3):
+                x, y, w = rng.randrange(6, TILE - 8), rng.randrange(6, TILE - 7), rng.randint(8, 12)
+                pygame.draw.ellipse(surf, (116, 78, 48), (x - w // 2 + 2, y - 3, w, 7))
+                pygame.draw.ellipse(surf, (124, 84, 52), (x - w // 2 + 3, y - 3, w - 3, 4))
+        elif variant == 7:  # a dry crack
+            x, y = rng.randint(6, 9), rng.randint(10, 22)
+            points = [(x, y)]
+            for _ in range(4):
+                points.append((points[-1][0] + 4, max(4, min(TILE - 5, points[-1][1] + rng.randint(-4, 4)))))
+            fork = points[2]
+            pygame.draw.lines(surf, (92, 62, 38), False, points)
+            pygame.draw.line(surf, (92, 62, 38), fork, (fork[0] + 3, fork[1] + (6 if fork[1] < TILE / 2 else -6)))
+        elif variant == 8:  # sandy flecks
+            for _ in range(34):
+                spot = rng.gauss(TILE / 2, 6), rng.gauss(TILE / 2, 5)
+                if all(1 <= v < TILE - 2 for v in spot):
+                    surf.fill((170, 130, 88), (*spot, rng.randint(1, 2), 1))
+        elif variant == 9:  # one bigger stone
+            x, y = rng.randrange(10, TILE - 10), rng.randrange(10, TILE - 10)
+            pygame.draw.ellipse(surf, (88, 62, 42), (x - 6, y - 4, 13, 10))
+            pygame.draw.ellipse(surf, (118, 102, 90), (x - 6, y - 4, 12, 8))
+            pygame.draw.ellipse(surf, (144, 128, 114), (x - 4, y - 3, 6, 3))
+        for _ in range(pebbles):
             x, y = rng.randrange(5, TILE - 5), rng.randrange(5, TILE - 5)
             pygame.draw.ellipse(surf, (112, 100, 92), (x - 3, y - 2, 6, 4))
             surf.set_at((x - 1, y - 1), (150, 140, 130))
@@ -536,12 +566,52 @@ def _paint_band(surf, rng):
                 surf.fill(SOIL_BAND, (x, round(y - half), 1, round(half * 2)))
 
 
+def _patch_spots(surf, rng, count, margin):
+    """Random places in an oval patch, thickest in the middle."""
+    w, h = surf.get_size()
+    for _ in range(count):
+        angle, reach = rng.uniform(0, math.tau), rng.random() ** 0.7
+        yield (w / 2 + math.cos(angle) * reach * (w / 2 - margin), h / 2 + math.sin(angle) * reach * (h / 2 - margin))
+
+
+def _paint_moss(surf, rng):
+    """Soft tufts, shaded below and lit on top, with dirt showing through at the edges."""
+    area = surf.get_width() * surf.get_height() / TILE ** 2
+    tufts = [(x, y, rng.uniform(2, 4)) for x, y in _patch_spots(surf, rng, round(22 * area), 5)]
+    for x, y, r in tufts:
+        pygame.draw.circle(surf, MOSS_DARK, (x, y + 1), r)
+    for x, y, r in tufts:
+        pygame.draw.circle(surf, MOSS_MID, (x, y), r - 0.5)
+    for x, y, r in tufts:
+        surf.fill(MOSS_LIGHT, (round(x - r / 2), round(y - r / 2), rng.randint(1, 2), 1))
+
+
+def _paint_clover(surf, rng):
+    """Three-leafed clovers, and a white flower or two."""
+    area = surf.get_width() * surf.get_height() / TILE ** 2
+    spots = []
+    for x, y in _patch_spots(surf, rng, round(60 * area), 6):
+        if all(math.hypot(x - a, y - b) > 6 for a, b in spots):
+            spots.append((round(x), round(y)))
+    for x, y in spots:  # dark leaves underneath fill the patch out
+        pygame.draw.circle(surf, GRASS_DARK, (x + 1, y + 2), 4)
+    for i, (x, y) in enumerate(sorted(spots, key=lambda spot: spot[1])):
+        color = rng.choice((GRASS_MID, GRASS_MID, (100, 172, 62)))
+        for dx, dy in ((-2, 1), (2, 1), (0, -2)):
+            pygame.draw.circle(surf, color, (x + dx, y + dy), 2)
+        surf.set_at((x, y), GRASS_LIGHT)
+        if i % 6 == 3:
+            pygame.draw.circle(surf, (232, 232, 214), (x + 3, y - 3), 2)
+            surf.set_at((x + 3, y - 3), (236, 206, 110))
+
+
 @dataclass(frozen=True)
 class BuriedDetail:
     size: tuple      # tiles wide, tiles high
     paint: Callable  # draws it on a transparent surface of that size
     weight: float    # how common it is next to the others
     keep_clear: bool = False  # thick vines go round it
+    green: bool = False       # a moss or clover patch: these have their own amount and spacing
 
 
 BURIED = (
@@ -552,4 +622,10 @@ BURIED = (
     BuriedDetail((3, 2), _paint_rocks, 1.5),
     BuriedDetail((4, 1), _paint_band, 2),
     BuriedDetail((5, 1), _paint_band, 2),
+    BuriedDetail((1, 1), _paint_moss, 1, green=True),
+    BuriedDetail((2, 1), _paint_moss, 1, green=True),
+    BuriedDetail((2, 2), _paint_moss, 0.8, green=True),
+    BuriedDetail((1, 1), _paint_clover, 1, green=True),
+    BuriedDetail((2, 1), _paint_clover, 1, green=True),
+    BuriedDetail((2, 2), _paint_clover, 0.6, green=True),
 )

@@ -10,7 +10,8 @@ from .liquid import LAVA, WATER, Liquid, contacts
 from .settings import (
     BURIED_DETAILS, BURIED_REPEAT_SPACING, BURIED_SPACING,
     CHASM_BRIDGE, CHASM_DEPTH, CHASM_LAVA_DIFFICULTY, CHASM_LIQUID_DEPTH, CHASM_POOL_SPACING, CHASM_SAFE_RADIUS,
-    CHASM_SPACING, CHASM_WIDTH, CHASMS, DIFFICULTY, GRASS_CHANCE, IVY_CHANCE, IVY_LENGTH, LAVA_POCKET_DEPTH, LAVA_POCKET_ROCK, LAVA_POCKET_WIDTH, LAVA_POCKETS_MAX,
+    CHASM_SPACING, CHASM_WIDTH, CHASMS, DIFFICULTY, GOLD_SHARE, GRASS_CHANCE,
+    GREEN_PATCHES, GREEN_REPEAT_SPACING, GREEN_SPACING, IVY_CHANCE, IVY_LENGTH, LAVA_POCKET_DEPTH, LAVA_POCKET_ROCK, LAVA_POCKET_WIDTH, LAVA_POCKETS_MAX,
     LAVA_POCKETS_MIN, LAVA_POOL_DEPTH,
     LAVA_POOL_SPACING, LAVA_POOL_WIDTH, LAVA_POOLS, LAVA_SAFE_RADIUS, LAVA_STONE_MIN,
     LEVEL_COLS, LEVEL_ROOMS_H, LEVEL_ROOMS_W, LEVEL_ROWS, MOSS_CHANCE, ORE_VEINS,
@@ -20,7 +21,7 @@ from .settings import (
     WATER_SAFE_RADIUS, WOOD_CLUMP_HEIGHT, WOOD_CLUMP_WIDTH, WOOD_PERCENT,
 )
 from .tile_art import (
-    BASE_VARIANTS, BURIED, EMPTY_VARIANTS, GROWTH_VARIANTS, NEIGHBOURS, ROOT_CROSSINGS, E, N, S, TileArt, W,
+    BASE_VARIANTS, BURIED, DIRT_PICKS, EMPTY_VARIANTS, GROWTH_VARIANTS, NEIGHBOURS, ROOT_CROSSINGS, E, N, S, TileArt, W,
 )
 from .tiles import (  # noqa: F401  (tile ids and TILE_TYPES are imported from here by other modules)
     COPPER, CRYSTAL, DIRT, EMPTY, FLORA_IVY_E, FLORA_IVY_S, FLORA_IVY_W, FLORA_TOP_MASK, FLORA_VINE, GOLD, GRASS, METAL, MOSS, NO_ORE, STONE,
@@ -317,14 +318,14 @@ class Level:
         for _ in range(veins):
             cx, cy = rng.uniform(1, cols - 1), rng.uniform(1, rows - 1)
             depth = cy / rows  # copper near the top, crystals deep down, gold anywhere
-            ore = rng.choices((COPPER, GOLD, CRYSTAL), weights=(1.2 - depth, 0.5, 1.6 * depth * depth))[0]
+            ore = rng.choices((COPPER, GOLD, CRYSTAL), weights=(1.2 - depth, GOLD_SHARE, 1.6 * depth * depth))[0]
             radius = rng.uniform(0.6, 1.5)
             for row in range(int(cy - radius), int(cy + radius) + 1):
                 for col in range(int(cx - radius), int(cx + radius) + 1):
                     if not (1 <= col < cols - 1 and 1 <= row < rows - 1):
                         continue
                     tile = g[row][col]
-                    if tile not in (DIRT, STONE) or (ore == CRYSTAL and tile != STONE):
+                    if tile not in (DIRT, STONE):
                         continue
                     if (col + 0.5 - cx) ** 2 + (row + 0.5 - cy) ** 2 <= radius * radius:
                         self.ore[row][col] = ore
@@ -377,18 +378,23 @@ class Level:
                         tips.append((c + dc, r + dr, left // 2 if i else left - 1, wide))
 
     def _bury_details(self, rng: random.Random):
-        """Fossils, rocks and the like, in patches of plain dirt big enough for the whole thing. `buried`
+        """Fossils, rocks and the like, then moss and clover, in patches of plain dirt big enough for the whole thing. `buried`
         holds which piece of which one each tile shows: (index in BURIED, mirrored, column, row)."""
         self.buried = [[None] * self.cols for _ in range(self.rows)]
         placed = []  # (kind, x, y) of the middle of each
+        self._scatter_details(rng, placed, False, BURIED_DETAILS, BURIED_SPACING, BURIED_REPEAT_SPACING)
+        self._scatter_details(rng, placed, True, GREEN_PATCHES, GREEN_SPACING, GREEN_REPEAT_SPACING)
+
+    def _scatter_details(self, rng, placed: list, green: bool, amount: int, spacing: int, repeat_spacing: int):
+        kinds = [i for i, detail in enumerate(BURIED) if detail.green == green]
 
         def plain(col, row):
             return (self.grid[row][col] == DIRT
                     and not (self.ore[row][col] or self.roots[row][col] or self.flora[row][col]))
 
-        count = round(BURIED_DETAILS * self.cols * self.rows / (LEVEL_COLS * LEVEL_ROWS))  # same density in test levels
+        count = round(amount * self.cols * self.rows / (LEVEL_COLS * LEVEL_ROWS))  # same density in test levels
         for _ in range(count):
-            kind = rng.choices(range(len(BURIED)), weights=[detail.weight for detail in BURIED])[0]
+            kind = rng.choices(kinds, weights=[BURIED[i].weight for i in kinds])[0]
             w, h = BURIED[kind].size
             if w > self.cols - 2 or h > self.rows - 2:
                 continue
@@ -399,7 +405,7 @@ class Level:
                     continue
                 if any(abs(x - px) < (w + BURIED[k].size[0]) / 2 + gap and abs(y - py) < (h + BURIED[k].size[1]) / 2 + gap
                        for k, px, py in placed
-                       for gap in (BURIED_REPEAT_SPACING if k == kind else BURIED_SPACING,)):
+                       for gap in (repeat_spacing if k == kind else spacing,)):
                     continue
                 mirrored = rng.random() < 0.5
                 for r in range(h):
@@ -818,6 +824,8 @@ class Level:
                     mask |= bit
             top = self.flora[row][col] & FLORA_TOP_MASK if not mask & 1 else 0
             variant = 0 if tile == METAL else self._variant(col, row) % BASE_VARIANTS
+            if tile == DIRT:
+                variant = DIRT_PICKS[self._variant(col, row) % len(DIRT_PICKS)]
             return tile, variant, self.ore[row][col], mask, top, self.buried[row][col], self._growth(col, row)
 
         n, s, w, e = solid(col, row - 1), solid(col, row + 1), solid(col - 1, row), solid(col + 1, row)

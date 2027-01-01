@@ -433,7 +433,9 @@ METAL_CORNER_RADIUS = 5   # metal plates get a tighter curve
 TILE_FILLET_RADIUS = 8    # px: curved fill-in where a floor meets a wall (inside corners). Keep it
                           # small: entities are drawn over it, but it shouldn't hide their feet
 TILE_OUTLINE = 2          # px: dark rim along edges that face open space
-ORE_VEINS = 140           # mineral clusters per level: copper (shallow), gold, crystal (deep stone)
+ORE_VEINS = 240           # mineral clusters per level: copper (mostly shallow), gold, crystal (deep)
+GOLD_SHARE = 0.9          # how common gold is among them. Copper goes from 1.2 at the top to 0.2 at the
+                          # bottom, and crystal from 0 to 1.6
 GRASS_CHANCE = 0.85       # dirt tops open to the cave when the level is made that grow grass
 MOSS_CHANCE = 0.35        # same for stone tops, with patchy moss
 VINE_CHANCE = 0.2         # dirt or stone ceilings with a vine hanging from them
@@ -444,6 +446,9 @@ VINE_LEAF_BURST = 9       # leaves that fly off when a tile with a thick vine on
 BURIED_DETAILS = 90       # fossils, bones, rocks and dark soil bands per level, each spanning several dirt tiles
 BURIED_SPACING = 3        # tiles kept clear between any two of them
 BURIED_REPEAT_SPACING = 12  # the same between two of one kind
+GREEN_PATCHES = 110       # patches of moss and clover on the face of the dirt, 1 to 4 tiles each
+GREEN_SPACING = 2         # tiles kept clear between them, and between them and the buried details
+GREEN_REPEAT_SPACING = 5  # the same between two of one kind
 ROOT_CHANCE = 0.3         # grassy dirt tiles that send a root down into the dirt below
 ROOT_LENGTH = (3, 8)      # tiles a root runs through, before its side branches
 ROOT_BRANCH_CHANCE = 0.3  # chance per tile that a root puts out a shorter side branch
