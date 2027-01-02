@@ -42,6 +42,8 @@ LAVA_POOLS = Ramp(2, 6, since=3, until=5)         # pools dug into cave floors p
                                                   # fit), more of them deeper down
 LAVA_POCKETS_MIN = Ramp(2, 4, since=3, until=5)   # fewest and most pockets of lava buried in the rock per level
 LAVA_POCKETS_MAX = Ramp(4, 8, since=3, until=5)   # (rounded; fewer if they don't fit)
+CUT_METER_KILL_GAIN = Ramp(5, 1, until=5)  # refilled by each enemy death, whatever killed it, up to CUT_METER_MAX.
+                             # Less at higher difficulty, since there are more enemies to refill from
 
 # ---------------------------------------------------------------- grid & screen
 TILE = 32
@@ -401,8 +403,6 @@ STRIKE_KNOCKBACK = 300.0  # sideways speed a sideways strike adds to the enemies
 # Cutting terrain with the sword uses up the meter, and enemy deaths refill it. It starts each level full.
 CUT_METER_MAX = 100.0
 CUT_METER_COST = 1.0         # used by each tile the sword cuts. At 0 the sword can't cut tiles, only hit enemies and TNT
-CUT_METER_KILL_GAIN = Ramp(5, 3, until=5)  # refilled by each enemy death, whatever killed it, up to CUT_METER_MAX.
-                             # Less at higher difficulty, since there are more enemies to refill from
 CUT_METER_LOW = 0.2          # 0-1: the bar turns to its warning color at or below this much of a full meter
 CUT_METER_FLASH_TIME = 0.3   # s the bar lights up after a refill, or after trying to cut with it empty
 CUT_METER_COLOR = (90, 190, 230)

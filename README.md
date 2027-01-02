@@ -94,7 +94,7 @@ For debugging, the HUD shows the door's tile position (its top-left cell) and ho
 
 ## Cut meter
 
-- The bar under your hearts starts each level full. Each tile you cut with the sword uses 1% (`CUT_METER_COST`), and each enemy death refills 5% at difficulty 1, falling evenly to 3% at difficulty 5 and up (`CUT_METER_KILL_GAIN`), up to full. Any death counts, whatever caused it and wherever it happens.
+- The bar under your hearts starts each level full. Each tile you cut with the sword uses 1% (`CUT_METER_COST`), and each enemy death refills 5% at difficulty 1, falling evenly to 1% at difficulty 5 and up (`CUT_METER_KILL_GAIN`), up to full. Any death counts, whatever caused it and wherever it happens.
 - At 0% the sword can't cut tiles: it sparks off them and the bar's rim flashes red. It still hits enemies and lights TNT.
 - Tiles broken by TNT, exploding bodies, boulders, arrows or enemies don't use the meter.
 - You can get stuck with it empty and no enemy in reach. **R** starts over.
@@ -135,7 +135,7 @@ Difficulty is a whole number starting at 1, with no upper limit. Set the one the
 | Moles per level, at most (`MOLES`) | 10 | 15 | 20 | 25 | 30 |
 | Lava pools per level, at most (`LAVA_POOLS`) | none | none | 2 | 4 | 6 |
 | Buried lava pockets per level (`LAVA_POCKETS_MIN`, `LAVA_POCKETS_MAX`) | none | none | 2-4 | 3-6 | 4-8 |
-| Cut meter refill per enemy death (`CUT_METER_KILL_GAIN`) | 5% | 4.5% | 4% | 3.5% | 3% |
+| Cut meter refill per enemy death (`CUT_METER_KILL_GAIN`) | 5% | 4% | 3% | 2% | 1% |
 
 - Each of these is a `Ramp` in `game/settings.py`: it goes evenly from a start value to an end value, reached at difficulty `until`, and stays there. Nothing changes past 5 yet; raise a ramp's `until` and end value to keep it climbing.
 - To make something first show up later, give its ramp a `since`. `Ramp(0.1, 0.5, since=4, until=8)` is 0 below difficulty 4, 0.1 at 4 and 0.5 from 8 on. In code, read it with `.at(self.difficulty)`.
